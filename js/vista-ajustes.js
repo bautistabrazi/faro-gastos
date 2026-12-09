@@ -57,7 +57,7 @@
         ayuda: "Opcionales. Para distinguir sueldo, alquiler, freelance, etc.",
         placeholder: "Ej: Dividendos",
       }) +
-      bloqueDatos(estado) +
+      bloqueDatos(estado, window.Gastos.App.infoSync().modo === "nube") +
       bloqueTema(temaActual) +
 
       '</div>';
@@ -78,8 +78,22 @@
     if (info.modo === "nube") {
       estadoTexto = "Conectado";
       estadoClase = " estado-sync--ok";
+      // Si quedaron cambios sin subir (por ejemplo, sin internet), lo
+      // decimos: ya no se pierden, pero conviene saberlo.
+      var pendientes = window.Gastos.Sincronizacion.hayPendientes();
+      if (pendientes) {
+        estadoTexto = "Cambios sin subir";
+        estadoClase = " estado-sync--atencion";
+      }
       cuerpo = '<p class="config-bloque__ayuda" id="sync-detalle">Sincronizando entre dispositivos…</p>' +
+        (pendientes
+          ? '<p class="config-bloque__ayuda">Hay cambios guardados en este dispositivo que todavía no ' +
+            'llegaron a la nube. Se suben solos cuando haya conexión.</p>'
+          : '') +
         '<div class="config-acciones">' +
+          (pendientes
+            ? '<button class="boton boton--secundario" id="sync-ahora" type="button">Subir ahora</button>'
+            : '') +
           '<button class="boton boton--secundario" id="sync-salir" type="button">Cerrar sesión</button>' +
         '</div>';
     } else if (info.modo === "local-elegido") {
@@ -207,15 +221,19 @@
   /* ==================================================================
    * BLOQUE 3: DATOS (respaldo)
    * ================================================================*/
-  function bloqueDatos(estado) {
+  //   enLaNube: true si hay sesión iniciada (cambia el texto de ayuda).
+  function bloqueDatos(estado, enLaNube) {
     var g = estado.gastos.length, i = estado.ingresos.length;
     return '' +
     '<section class="config-bloque">' +
       '<h2 class="config-bloque__titulo">Tus datos</h2>' +
       '<p class="config-bloque__ayuda">' +
-        'Todo se guarda solo en este navegador (' + g + ' gasto' + (g === 1 ? '' : 's') +
-        ', ' + i + ' ingreso' + (i === 1 ? '' : 's') + '). ' +
-        'Descargá un respaldo cada tanto, sobre todo antes de limpiar el navegador o cambiar de compu.' +
+        'Tenés ' + g + ' gasto' + (g === 1 ? '' : 's') +
+        ' y ' + i + ' ingreso' + (i === 1 ? '' : 's') + ' cargados. ' +
+        (enLaNube
+          ? 'Se guardan en este dispositivo y en tu cuenta. Un respaldo nunca está de más.'
+          : 'Se guardan solo en este navegador: descargá un respaldo cada tanto, sobre todo antes de ' +
+            'limpiar el navegador o cambiar de compu.') +
       '</p>' +
       '<div class="config-acciones">' +
         '<button class="boton boton--secundario" id="datos-exportar" type="button">Exportar respaldo (.json)</button>' +
@@ -266,7 +284,7 @@
 
     /* --- clics (delegación para todos los botones de la pantalla) --- */
     raiz.addEventListener("click", function (e) {
-      var boton = e.target.closest("[data-accion], [data-tema], #datos-exportar, #datos-importar, #datos-borrar, #sync-salir, #sync-activar, #sync-reintentar");
+      var boton = e.target.closest("[data-accion], [data-tema], #datos-exportar, #datos-importar, #datos-borrar, #sync-salir, #sync-activar, #sync-reintentar, #sync-ahora");
       if (!boton) return;
 
       // --- sincronización ---
@@ -275,6 +293,11 @@
         return;
       }
       if (boton.id === "sync-reintentar") { window.location.reload(); return; }
+      if (boton.id === "sync-ahora") {
+        // Sincronizamos ya y redibujamos Ajustes para actualizar el aviso.
+        window.Gastos.Sincronizacion.sincronizar().then(function () { App.redibujar(); });
+        return;
+      }
       if (boton.id === "sync-activar") {
         // Aclaramos ANTES de recargar que esto no es un camino sin vuelta:
         // si tocaste esto por error, en la pantalla siguiente podés volver
@@ -349,9 +372,10 @@
       if (!archivo) return;
       Almacenamiento.importar(archivo).then(function (nuevoEstado) {
         if (!window.confirm("Esto reemplaza TODOS tus datos actuales por los del archivo. ¿Seguir?")) return;
-        App.estado = nuevoEstado;
+        // reemplazarEstado() cambia el contenido (no el objeto), guarda,
+        // marca el cambio para subirlo a la nube y redibuja.
         App.aviso("Respaldo importado", "ok");
-        App.guardar();
+        App.reemplazarEstado(nuevoEstado);
       }).catch(function (error) {
         App.aviso(error.message || "No se pudo importar", "peligro");
       });
@@ -415,9 +439,8 @@
     if (!window.confirm("Esto borra TODOS los gastos, ingresos, medios y categorías de este navegador. ¿Seguro?")) return;
     if (!window.confirm("Última confirmación: no se puede deshacer. ¿Borrar todo?")) return;
 
-    App.estado = Almacenamiento.estadoInicial();
     App.aviso("Todo borrado");
-    App.guardar();
+    App.reemplazarEstado(Almacenamiento.estadoInicial());
   }
 
   /* ================================================================*/

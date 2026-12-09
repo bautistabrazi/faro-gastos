@@ -24,7 +24,7 @@
        al abrir la app. Está en un archivo aparte (no inline) para poder tener
        un Content-Security-Policy estricto sin 'unsafe-inline' en script-src
        (ver vercel.json). -->
-  <script src="js/tema-inicial.js?v=16"></script>
+  <script src="js/tema-inicial.js?v=17"></script>
 
   <!-- Tipografía (Google Fonts): solo Inter, para títulos, texto y montos
        (los montos usan cifras tabulares, ver .monto en base.css). Si no hay
@@ -34,11 +34,11 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
   <!-- Estilos propios. ORDEN IMPORTA: base -> componentes -> layout.
-       El "?v=16" es un truco para forzar al navegador a recargar el CSS/JS
+       El "?v=17" es un truco para forzar al navegador a recargar el CSS/JS
        cuando lo editamos (subir el número). -->
-  <link rel="stylesheet" href="css/base.css?v=16" />
-  <link rel="stylesheet" href="css/componentes.css?v=16" />
-  <link rel="stylesheet" href="css/layout.css?v=16" />
+  <link rel="stylesheet" href="css/base.css?v=17" />
+  <link rel="stylesheet" href="css/componentes.css?v=17" />
+  <link rel="stylesheet" href="css/layout.css?v=17" />
 </head>
 
 <body>
@@ -89,6 +89,11 @@
             </button>
           </nav>
 
+          <!-- Indicador de sincronización con la nube ("Guardado", "Sin
+               conexión"...). Oculto en modo local. app.js le dibuja el
+               ícono y el texto; tocarlo sincroniza en el momento. -->
+          <button class="sync-indicador" id="sync-indicador" type="button" hidden></button>
+
           <!-- Interruptor rápido de tema (claro / oscuro). El control completo,
                con la opción "Automático", está en Ajustes. app.js lo maneja y
                le dibuja adentro el ícono de sol o luna (SVG). -->
@@ -114,32 +119,36 @@
          config                              -> claves de Supabase (o vacío)
          supabase-js (js/vendor)             -> cliente de Supabase (opcional)
          formato + nucleo + almacenamiento   -> lógica, no dependen de nadie
+         fusion                              -> junta datos de dos dispositivos
          iconos                              -> los íconos SVG que usan las vistas
          tema                                -> maneja claro/oscuro
-         nube                                -> sincronización opcional
+         nube                                -> habla con Supabase (opcional)
+         sincronizacion                      -> decide cuándo subir / bajar
          vista-*                             -> dibujan cada pantalla
          app                                 -> une todo y arranca
          registro-sw                         -> instala el Service Worker (PWA/offline)
   -->
-  <script src="js/config.js?v=16"></script>
+  <script src="js/config.js?v=17"></script>
   <!-- Cliente de Supabase (expone window.supabase.createClient). Alojado en
        el propio proyecto (ver js/vendor/supabase.js) en vez de por CDN: nos
        pasó que cargarlo desde jsdelivr fallaba de forma intermitente, y es
        una pieza crítica (sin esto no hay login ni sincronización). Si por lo
        que sea no llegara a cargar, la app igual funciona en modo local. -->
-  <script src="js/vendor/supabase.js?v=16"></script>
+  <script src="js/vendor/supabase.js?v=17"></script>
 
-  <script src="js/formato.js?v=16"></script>
-  <script src="js/nucleo.js?v=16"></script>
-  <script src="js/almacenamiento.js?v=16"></script>
-  <script src="js/iconos.js?v=16"></script>
-  <script src="js/tema.js?v=16"></script>
-  <script src="js/nube.js?v=16"></script>
-  <script src="js/vista-gastos.js?v=16"></script>
-  <script src="js/vista-ingresos.js?v=16"></script>
-  <script src="js/vista-proyeccion.js?v=16"></script>
-  <script src="js/vista-ajustes.js?v=16"></script>
-  <script src="js/app.js?v=16"></script>
-  <script src="js/registro-sw.js?v=16"></script>
+  <script src="js/formato.js?v=17"></script>
+  <script src="js/nucleo.js?v=17"></script>
+  <script src="js/almacenamiento.js?v=17"></script>
+  <script src="js/fusion.js?v=17"></script>
+  <script src="js/iconos.js?v=17"></script>
+  <script src="js/tema.js?v=17"></script>
+  <script src="js/nube.js?v=17"></script>
+  <script src="js/sincronizacion.js?v=17"></script>
+  <script src="js/vista-gastos.js?v=17"></script>
+  <script src="js/vista-ingresos.js?v=17"></script>
+  <script src="js/vista-proyeccion.js?v=17"></script>
+  <script src="js/vista-ajustes.js?v=17"></script>
+  <script src="js/app.js?v=17"></script>
+  <script src="js/registro-sw.js?v=17"></script>
 </body>
 </html>

@@ -99,6 +99,47 @@
   gap: var(--esp-3);
 }
 
+/* Indicador de sincronización ("Guardado" / "Sin conexión"), al lado del
+   botón de tema. Solo aparece con la nube activada (app.js le saca el
+   atributo hidden). Es un botón: tocarlo fuerza una sincronización. */
+.sync-indicador {
+  height: 32px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 var(--esp-3);
+  border-radius: var(--radio-full);
+  font-size: var(--txt-xs);
+  font-weight: 600;
+  color: var(--texto-3);
+  background: transparent;
+  border: 1px solid transparent;
+  transition: color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease);
+}
+.sync-indicador[hidden] { display: none; }
+.sync-indicador:hover { background: var(--superficie-2); color: var(--texto-2); }
+/* con problemas se destaca, para que se note */
+.sync-indicador--sin-conexion,
+.sync-indicador--error {
+  color: var(--atencion);
+  background: var(--atencion-tenue);
+}
+/* mientras sube, la nube "respira" */
+.sync-indicador--sincronizando .icono,
+.sync-indicador--pendiente .icono { animation: sync-respira 1.2s ease-in-out infinite; }
+@keyframes sync-respira { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) {
+  .sync-indicador .icono { animation: none; }
+}
+/* en pantallas chicas, solo el ícono (salvo que haya un problema) */
+@media (max-width: 480px) {
+  .sync-indicador { padding: 0 var(--esp-2); }
+  .sync-indicador--sincronizado .sync-indicador__texto,
+  .sync-indicador--pendiente .sync-indicador__texto,
+  .sync-indicador--sincronizando .sync-indicador__texto { display: none; }
+}
+
 /* mientras se pide iniciar sesión, no mostramos la navegación */
 body.sin-sesion .nav { display: none; }
 

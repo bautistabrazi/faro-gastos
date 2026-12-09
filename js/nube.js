@@ -29,7 +29,7 @@
    * disponible()
    * ¿Se puede usar la nube? Solo si:
    *   - hay url + anonKey en config.js
-   *   - existe la librería de Supabase (se carga por CDN en index.html)
+   *   - existe la librería de Supabase (js/vendor/supabase.js)
    *   - la página NO se abrió como archivo local (file://)
    * ---------------------------------------------------------------- */
   function disponible() {
@@ -196,36 +196,71 @@
   }
 
   /* ------------------------------------------------------------------
-   * guardar(estado)
-   * Sube el JSON completo del estado (upsert: crea o pisa la fila del
-   * usuario). Devuelve una promesa; si falla, se rechaza (pero el dato
-   * local ya está a salvo, así que no es grave).
+   * usuarioId()
+   * Promesa con el id del usuario logueado, o null si no hay sesión.
+   * Lo usa sincronizacion.js para no mezclar los datos de dos cuentas
+   * distintas que se usaron en el mismo dispositivo.
    * ---------------------------------------------------------------- */
-  function guardar(estado) {
-    if (!cliente) return Promise.reject(new Error("Sin cliente"));
+  function usuarioId() {
     return sesion().then(function (s) {
-      if (!s) throw new Error("Sin sesión");
-      return cliente.from("estados").upsert({
-        user_id: s.user.id,
-        datos: estado,
-        actualizado: new Date().toISOString(),
-      }).then(function (r) {
-        if (r.error) throw new Error(r.error.message);
-        return true;
-      });
+      return (s && s.user && s.user.id) || null;
     });
   }
 
-  // --- guardar con "debounce": junta varios guardados seguidos en uno solo,
-  //     para no pegarle a Supabase en cada tecla ---
-  var timerGuardado = null;
-  function guardarPronto(estado, alTerminar) {
-    clearTimeout(timerGuardado);
-    timerGuardado = setTimeout(function () {
-      guardar(estado)
-        .then(function () { if (alTerminar) alTerminar(null); })
-        .catch(function (err) { if (alTerminar) alTerminar(err); });
-    }, 1200);
+  /* ------------------------------------------------------------------
+   * subir(estado, versionBase)
+   * Sube el JSON completo del estado, pero SOLO si la nube sigue estando
+   * como este dispositivo la vio por última vez. Así nunca se pisa algo
+   * que guardó otro dispositivo en el medio.
+   *
+   *   versionBase: el valor de la columna `actualizado` que este
+   *                dispositivo leyó la última vez (o null si cree que la
+   *                fila todavía no existe).
+   *
+   * Devuelve una promesa con:
+   *   { conflicto: false, version: "<nuevo actualizado>" } -> se guardó
+   *   { conflicto: true }  -> otro dispositivo guardó antes; hay que
+   *                           volver a leer, fusionar y reintentar
+   * Se rechaza (error) si no hay internet o Supabase devolvió un error.
+   * ---------------------------------------------------------------- */
+  function subir(estado, versionBase) {
+    if (!cliente) return Promise.reject(new Error("Sin cliente"));
+    return sesion().then(function (s) {
+      if (!s) throw new Error("Sin sesión");
+
+      // La nueva "versión" es la fecha y hora de este guardado.
+      var nuevaVersion = new Date().toISOString();
+      var consulta;
+
+      if (versionBase) {
+        // Actualizar la fila del usuario SOLO SI su `actualizado` sigue
+        // siendo el que conocemos. Si otro dispositivo guardó en el medio,
+        // el filtro no encuentra ninguna fila y no se modifica nada.
+        // .select() hace que Supabase devuelva las filas que modificó.
+        consulta = cliente.from("estados")
+          .update({ datos: estado, actualizado: nuevaVersion })
+          .eq("user_id", s.user.id)
+          .eq("actualizado", versionBase)
+          .select("actualizado");
+      } else {
+        // Creemos que la fila no existe: la creamos. Si en realidad ya
+        // existía (otro dispositivo la creó), Supabase responde con el
+        // error 23505 ("clave repetida") y lo tratamos como conflicto.
+        consulta = cliente.from("estados")
+          .insert({ user_id: s.user.id, datos: estado, actualizado: nuevaVersion })
+          .select("actualizado");
+      }
+
+      return consulta.then(function (r) {
+        if (r.error) {
+          if (!versionBase && r.error.code === "23505") return { conflicto: true };
+          throw new Error(r.error.message);
+        }
+        // Ninguna fila modificada = la versión ya no era la que conocíamos.
+        if (!r.data || r.data.length === 0) return { conflicto: true };
+        return { conflicto: false, version: r.data[0].actualizado };
+      });
+    });
   }
 
   /* ------------------------------------------------------------------
@@ -256,7 +291,7 @@
     salir: salir,
     alCambiarSesion: alCambiarSesion,
     cargar: cargar,
-    guardar: guardar,
-    guardarPronto: guardarPronto,
+    usuarioId: usuarioId,
+    subir: subir,
   };
 })();
