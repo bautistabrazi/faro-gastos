@@ -724,6 +724,31 @@
     return Object.keys(set);
   }
 
+  /**
+   * valorDolar(estado)
+   * Cuántos pesos vale un dólar según la cotización cargada en Ajustes, o
+   * null si no se cargó ninguna.
+   */
+  function valorDolar(estado) {
+    var c = estado && estado.cotizacion;
+    var valor = c ? Number(c.valor) : NaN;
+    return isFinite(valor) && valor > 0 ? valor : null;
+  }
+
+  /**
+   * enPesos(montos, estado)
+   * Convierte { ARS, USD } a un solo número en pesos, usando la cotización
+   * cargada: ARS + USD × cotización. Devuelve null si hay dólares y no hay
+   * cotización (no se puede convertir). Sin dólares, devuelve ARS tal cual.
+   */
+  function enPesos(montos, estado) {
+    var ars = Number(montos && montos.ARS) || 0;
+    var usd = Number(montos && montos.USD) || 0;
+    if (usd === 0) return ars;
+    var dolar = valorDolar(estado);
+    return dolar === null ? null : ars + usd * dolar;
+  }
+
   // ¿Hay al menos un ingreso cargado? Sirve para mostrar/ocultar el bloque
   // "Te queda" en la tarjeta de la Proyección.
   function hayIngresos(estado) {
@@ -771,5 +796,8 @@
     // auxiliares
     buscarPorId: buscarPorId,
     monedasEnUso: monedasEnUso,
+    // cotización del dólar
+    valorDolar: valorDolar,
+    enPesos: enPesos,
   };
 })();

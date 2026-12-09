@@ -130,9 +130,15 @@
     if (deuda.ARS > 0) partes.push('<span class="monto">' + F.moneda(deuda.ARS, "ARS") + '</span>');
     if (deuda.USD > 0) partes.push('<span class="monto">' + F.moneda(deuda.USD, "USD") + '</span>');
 
+    // Si hay deuda en las dos monedas y una cotización, el total en pesos.
+    var total = deuda.ARS > 0 && deuda.USD > 0 ? Nucleo.enPesos(deuda, estado) : null;
+    var totalHTML = total !== null
+      ? '<span class="proy-deuda__total">≈ <span class="monto">' + F.moneda(total, "ARS") + '</span> en total</span>'
+      : '';
+
     return '<div class="proy-deuda">' +
       '<span class="proy-deuda__etiqueta">Cuotas pendientes</span>' +
-      '<span class="proy-deuda__monto">' + partes.join(" · ") + '</span>' +
+      '<span class="proy-deuda__monto">' + partes.join(" · ") + totalHTML + '</span>' +
     '</div>';
   }
 
@@ -306,6 +312,24 @@
       }
     }
 
+    // --- línea "todo en pesos" (si hay dólares este mes y una cotización) ---
+    var unificado = '';
+    var dolar = Nucleo.valorDolar(estado);
+    if (dolar && (bal.USD.ingresos > 0 || bal.USD.gastos > 0)) {
+      var aclaracion = '<span class="ahora__dolar">dólar a ' + F.moneda(dolar, "ARS") + '</span>';
+      if (hayIngresos) {
+        // neto en pesos + neto en dólares convertido
+        var netoTotal = Nucleo.enPesos({ ARS: bal.ARS.neto, USD: bal.USD.neto }, estado);
+        unificado = '<div class="ahora__unificado">Todo en pesos: ' +
+          (netoTotal < 0 ? 'te faltan ' : 'te quedan ') +
+          '<span class="monto">' + F.moneda(Math.abs(netoTotal), "ARS") + '</span> · ' + aclaracion + '</div>';
+      } else {
+        var gastosTotal = Nucleo.enPesos({ ARS: bal.ARS.gastos, USD: bal.USD.gastos }, estado);
+        unificado = '<div class="ahora__unificado">Todo en pesos: pagás ' +
+          '<span class="monto">' + F.moneda(gastosTotal, "ARS") + '</span> · ' + aclaracion + '</div>';
+      }
+    }
+
     return '' +
     '<article class="ahora">' +
       // "Este mes  [septiembre 2026]" (la píldora la capitaliza el CSS)
@@ -313,6 +337,7 @@
         '<span class="ahora__mes">' + F.escapar(F.nombreMes(fila.mes)) + '</span></div>' +
       cuerpo +
       usd +
+      unificado +
       '<div class="ahora__meta">' + meta + '</div>' +
       pico +
       toggle +
@@ -363,8 +388,11 @@
       : '';
 
     // 4) Dólares del mes (apunte chico, en su propia línea).
+    //    Si hay cotización, también cuánto es en pesos.
+    var enPesosUSD = fila.totales.USD > 0 ? Nucleo.enPesos({ ARS: 0, USD: fila.totales.USD }, estado) : null;
     var apunte = fila.totales.USD > 0
-      ? '<span class="proy-mes__apunte monto">' + F.moneda(fila.totales.USD, "USD") + ' en gastos</span>'
+      ? '<span class="proy-mes__apunte monto">' + F.moneda(fila.totales.USD, "USD") + ' en gastos' +
+          (enPesosUSD !== null ? ' (≈ ' + F.moneda(enPesosUSD, "ARS") + ')' : '') + '</span>'
       : '';
 
     // Nota: acá NO pasamos por F.escapar() porque ninguna de estas partes viene

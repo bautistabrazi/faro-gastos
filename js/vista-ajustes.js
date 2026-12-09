@@ -6,8 +6,9 @@
  *   1) Tarjetas / medios de pago  -> crear, renombrar, borrar
  *   2) Categorías (gastos e ingresos)
  *   3) Sincronización             -> estado de la nube, cerrar sesión
- *   4) Datos                      -> exportar / importar respaldo, borrar todo
- *   5) Tema                       -> claro / automático / oscuro
+ *   4) Cotización del dólar       -> opcional, para ver totales en pesos
+ *   5) Datos                      -> exportar / importar respaldo, borrar todo
+ *   6) Tema                       -> claro / automático / oscuro
  *
  * Al borrar un medio o una categoría, también se limpia esa referencia de los
  * gastos que la usaban (para que no queden "colgados").
@@ -57,6 +58,7 @@
         ayuda: "Opcionales. Para distinguir sueldo, alquiler, freelance, etc.",
         placeholder: "Ej: Dividendos",
       }) +
+      bloqueDolar(estado) +
       bloqueDatos(estado, window.Gastos.App.infoSync().modo === "nube") +
       bloqueTema(temaActual) +
 
@@ -219,6 +221,37 @@
   }
 
   /* ==================================================================
+   * BLOQUE: COTIZACIÓN DEL DÓLAR (opcional)
+   * Un campo para cargar cuántos pesos vale un dólar. Con eso, la
+   * Proyección muestra además un total unificado en pesos.
+   * ================================================================*/
+  function bloqueDolar(estado) {
+    var c = estado.cotizacion;
+    // Si ya hay una cargada: cuánto es y de cuándo.
+    var actual = c
+      ? '<p class="config-bloque__ayuda">Cargada: <strong class="monto">' + F.moneda(c.valor, "ARS") +
+          '</strong> por dólar' + (c.fecha ? ' (el ' + F.escapar(F.fechaCorta(c.fecha)) + ')' : '') + '.</p>'
+      : '';
+    return '' +
+    '<section class="config-bloque">' +
+      '<h2 class="config-bloque__titulo">Cotización del dólar</h2>' +
+      '<p class="config-bloque__ayuda">Opcional. Si la cargás, la Proyección suma tus dólares en pesos ' +
+        'para mostrarte un total. Usá el dólar con el que pagás (tarjeta, MEP…) y actualizalo cada tanto. ' +
+        'Los montos en dólares se siguen mostrando aparte.</p>' +
+      actual +
+      '<form class="campo-fila form-agregar" id="form-dolar" autocomplete="off">' +
+        '<div class="campo campo--sin-margen">' +
+          '<label class="campo__etiqueta" for="dolar-valor">Pesos por dólar</label>' +
+          '<input type="text" inputmode="decimal" id="dolar-valor" placeholder="Ej: 1.200" ' +
+            'value="' + (c ? F.escapar(F.numero(c.valor)) : '') + '" />' +
+        '</div>' +
+        '<button type="submit" class="boton boton--secundario">Guardar</button>' +
+        (c ? '<button type="button" class="boton boton--fantasma" id="dolar-quitar">Quitar</button>' : '') +
+      '</form>' +
+    '</section>';
+  }
+
+  /* ==================================================================
    * BLOQUE 3: DATOS (respaldo)
    * ================================================================*/
   //   enLaNube: true si hay sesión iniciada (cambia el texto de ayuda).
@@ -284,7 +317,7 @@
 
     /* --- clics (delegación para todos los botones de la pantalla) --- */
     raiz.addEventListener("click", function (e) {
-      var boton = e.target.closest("[data-accion], [data-tema], #datos-exportar, #datos-importar, #datos-borrar, #sync-salir, #sync-activar, #sync-reintentar, #sync-ahora");
+      var boton = e.target.closest("[data-accion], [data-tema], #datos-exportar, #datos-importar, #datos-borrar, #sync-salir, #sync-activar, #sync-reintentar, #sync-ahora, #dolar-quitar");
       if (!boton) return;
 
       // --- sincronización ---
@@ -321,6 +354,14 @@
       if (boton.id === "datos-exportar") { Almacenamiento.exportar(estado); return; }
       if (boton.id === "datos-importar") { contenedor.querySelector("#datos-archivo").click(); return; }
       if (boton.id === "datos-borrar") { borrarTodo(); return; }
+
+      // --- quitar la cotización del dólar ---
+      if (boton.id === "dolar-quitar") {
+        estado.cotizacion = null;
+        App.aviso("Cotización quitada");
+        App.guardar();
+        return;
+      }
 
       // --- acciones sobre medios / categorías ---
       var fila = boton.closest(".chip-item");
@@ -365,6 +406,22 @@
         App.guardar();
       });
     }
+
+    /* --- cotización del dólar: formato en vivo + guardar --- */
+    var inputDolar = contenedor.querySelector("#dolar-valor");
+    inputDolar.addEventListener("input", function () { App.formatearInputMonto(inputDolar); });
+    contenedor.querySelector("#form-dolar").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var valor = F.parsearMonto(inputDolar.value);
+      if (!isFinite(valor) || valor <= 0) { App.aviso("Poné cuántos pesos vale un dólar", "peligro"); return; }
+      // La fecha de hoy (hora local), para saber de cuándo es.
+      var hoy = new Date();
+      var fecha = hoy.getFullYear() + "-" + String(hoy.getMonth() + 1).padStart(2, "0") + "-" +
+        String(hoy.getDate()).padStart(2, "0");
+      estado.cotizacion = { valor: valor, fecha: fecha };
+      App.aviso("Cotización guardada", "ok");
+      App.guardar();
+    });
 
     /* --- importar respaldo (cuando se elige un archivo) --- */
     contenedor.querySelector("#datos-archivo").addEventListener("change", function (e) {

@@ -227,3 +227,21 @@ test("un cambio de monto en el mismo mes reemplaza al anterior", function () {
   var c = N.agregarCambioDeMonto(N.agregarCambioDeMonto(g, "2026-05", 1200), "2026-05", 1300);
   assert.deepEqual(c.cambios, [{ desde: "2026-05", monto: 1300 }]);
 });
+
+/* ======================== Cotización del dólar ======================== */
+
+test("enPesos suma los dólares convertidos solo si hay cotización", function () {
+  var sinCotizacion = estado({ cotizacion: null });
+  var conCotizacion = estado({ cotizacion: { valor: 1000, fecha: "2026-12-01" } });
+  assert.equal(N.enPesos({ ARS: 500, USD: 0 }, sinCotizacion), 500);   // sin dólares no hace falta
+  assert.equal(N.enPesos({ ARS: 500, USD: 2 }, sinCotizacion), null);  // no se puede convertir
+  assert.equal(N.enPesos({ ARS: 500, USD: 2 }, conCotizacion), 2500);
+  assert.equal(N.valorDolar(conCotizacion), 1000);
+});
+
+test("normalizar limpia la cotización y la vuelve null si es inválida", function () {
+  var A = Gastos.Almacenamiento;
+  assert.deepEqual(A.normalizar({ cotizacion: { valor: "1200", fecha: "2026-12-09" } }).cotizacion, { valor: 1200, fecha: "2026-12-09" });
+  assert.equal(A.normalizar({ cotizacion: { valor: -3 } }).cotizacion, null);
+  assert.equal(A.normalizar({}).cotizacion, null);
+});

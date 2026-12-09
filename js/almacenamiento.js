@@ -26,7 +26,10 @@
   // Número de versión del formato de datos. Se guarda dentro del JSON.
   // v2: se agregaron los ingresos y sus categorías. Los respaldos v1 se abren
   //     igual (normalizar() les completa lo que falta).
-  var VERSION = 2;
+  // v3: campos opcionales nuevos: `adelantos` (gastos en cuotas), `cambios`
+  //     (fijos) y `cotizacion` (del dólar). Los respaldos v1 y v2 se abren
+  //     igual: simplemente no tienen esos campos.
+  var VERSION = 3;
 
   // Categorías de GASTOS con las que arranca la app la primera vez. Son
   // opcionales: la persona puede borrarlas o agregar las suyas desde Ajustes.
@@ -57,6 +60,7 @@
       }),
       gastos: [],
       ingresos: [],     // sueldos y otras entradas de plata (ver forma abajo)
+      cotizacion: null, // { valor, fecha } del dólar, opcional (ver normalizarCotizacion)
     };
   }
 
@@ -89,6 +93,7 @@
       categoriasIngreso: [],
       gastos: [],
       ingresos: [],
+      cotizacion: normalizarCotizacion(datos.cotizacion),
     };
 
     // --- Medios de pago ---
@@ -128,6 +133,21 @@
     }
 
     return salida;
+  }
+
+  /* ----------------------------------------------------------------------
+   * normalizarCotizacion(c)
+   * La cotización del dólar que cargó la persona (opcional):
+   *   { valor: 1200, fecha: "2026-12-09" }  -> cuántos pesos vale un dólar
+   *                                            y cuándo se cargó.
+   * Devuelve esa forma limpia, o null si no hay o no es válida.
+   * -------------------------------------------------------------------- */
+  function normalizarCotizacion(c) {
+    if (!c || typeof c !== "object") return null;
+    var valor = Number(c.valor);
+    if (!isFinite(valor) || valor <= 0) return null;
+    var fecha = typeof c.fecha === "string" && /^\d{4}-\d{2}-\d{2}$/.test(c.fecha) ? c.fecha : null;
+    return { valor: valor, fecha: fecha };
   }
 
   /* ----------------------------------------------------------------------
