@@ -1,0 +1,136 @@
+/* ============================================================================
+ * tests/nucleo.test.js
+ * ----------------------------------------------------------------------------
+ * Pruebas automáticas de js/nucleo.js (los cálculos de la app).
+ *
+ * Cómo correrlas (desde la carpeta del proyecto):
+ *   node --test
+ *
+ * Usan el corredor de pruebas que trae Node (node:test), así que no hace
+ * falta instalar nada. Cada `test(...)` describe en su nombre qué comprueba.
+ * Las fechas están fijas (no dependen del día de hoy) salvo donde se usa
+ * mesActual() a propósito.
+ * ==========================================================================*/
+
+"use strict";
+
+var test = require("node:test");
+var assert = require("node:assert/strict");
+var Gastos = require("./preparar.js");
+var N = Gastos.Nucleo;
+
+/* ----------------------------------------------------------------------------
+ * gasto(datos)
+ * Arma un gasto de prueba con valores por defecto, para no repetir todos los
+ * campos en cada prueba. Lo que se pase en `datos` pisa los valores por defecto.
+ * --------------------------------------------------------------------------*/
+function gasto(datos) {
+  var base = {
+    id: "g_prueba", descripcion: "Prueba", monto: 1000, moneda: "ARS",
+    tipo: "unico", fecha: "2026-01-10", medioId: null, categoriaId: null,
+  };
+  return Object.assign(base, datos);
+}
+
+/* ----------------------------------------------------------------------------
+ * estado(datos)
+ * Arma un estado completo de prueba (sin medios ni categorías salvo que se
+ * pasen), para las funciones que reciben todo el estado.
+ * --------------------------------------------------------------------------*/
+function estado(datos) {
+  return Object.assign({
+    version: 3, medios: [], categorias: [], categoriasIngreso: [],
+    gastos: [], ingresos: [], cotizacion: null,
+  }, datos);
+}
+
+/* ======================== Herramientas de meses ======================== */
+
+test("indiceMes y mesDesdeIndice son operaciones inversas", function () {
+  assert.equal(N.mesDesdeIndice(N.indiceMes("2026-08")), "2026-08");
+  assert.equal(N.mesDesdeIndice(N.indiceMes("2026-12") + 1), "2027-01");
+  assert.ok(isNaN(N.indiceMes("basura")));
+});
+
+/* ======================== Impacto de cada tipo ======================== */
+
+test("un gasto único impacta solo en el mes de la compra", function () {
+  var g = gasto({ tipo: "unico", fecha: "2026-03-15" });
+  assert.equal(N.impactoEnMes(g, "2026-02"), 0);
+  assert.equal(N.impactoEnMes(g, "2026-03"), 1000);
+  assert.equal(N.impactoEnMes(g, "2026-04"), 0);
+});
+
+test("un gasto en cuotas impacta durante exactamente N meses", function () {
+  var g = gasto({ tipo: "cuotas", cuotas: 3, fecha: "2026-01-10" });
+  assert.equal(N.impactoEnMes(g, "2025-12"), 0);
+  assert.equal(N.impactoEnMes(g, "2026-01"), 1000);
+  assert.equal(N.impactoEnMes(g, "2026-03"), 1000);
+  assert.equal(N.impactoEnMes(g, "2026-04"), 0);
+  assert.equal(N.etiquetaCuota(g, "2026-02"), "2/3");
+  assert.equal(N.ultimoMesDe(g), "2026-03");
+});
+
+test("un gasto fijo sigue hasta su mes 'hasta' inclusive", function () {
+  var g = gasto({ tipo: "fijo", fecha: "2026-01-01", hasta: "2026-06" });
+  assert.equal(N.impactoEnMes(g, "2026-06"), 1000);
+  assert.equal(N.impactoEnMes(g, "2026-07"), 0);
+  assert.equal(N.ultimoMesDe(gasto({ tipo: "fijo", hasta: null })), null);
+});
+
+/* ======================== Totales y balance ======================== */
+
+test("los totales separan pesos y dólares", function () {
+  var e = estado({
+    gastos: [
+      gasto({ id: "a", monto: 500, fecha: "2026-05-01" }),
+      gasto({ id: "b", monto: 20, moneda: "USD", fecha: "2026-05-02" }),
+    ],
+  });
+  assert.deepEqual(N.totalesDeMes(e, "2026-05"), { ARS: 500, USD: 20 });
+});
+
+test("balanceDeMes resta gastos de ingresos en cada moneda", function () {
+  var e = estado({
+    gastos: [gasto({ monto: 300, fecha: "2026-05-01" })],
+    ingresos: [{ id: "i", descripcion: "Sueldo", monto: 1000, moneda: "ARS", tipo: "fijo", fecha: "2026-01-01", hasta: null }],
+  });
+  var b = N.balanceDeMes(e, "2026-05");
+  assert.equal(b.ARS.neto, 700);
+  assert.equal(b.USD.neto, 0);
+});
+
+/* ======================== Progreso y deuda de cuotas ======================== */
+
+test("progresoCuotas cuenta como pagadas solo las de meses ya pasados", function () {
+  var g = gasto({ tipo: "cuotas", cuotas: 6, fecha: "2026-01-10" });
+  var p = N.progresoCuotas(g, "2026-03"); // ene y feb pagadas, mar pendiente
+  assert.equal(p.pagadas, 2);
+  assert.equal(p.restantes, 4);
+  assert.equal(p.montoRestante, 4000);
+  assert.equal(p.proxima, 3);
+});
+
+test("deudaEnCuotas no cuenta los gastos fijos", function () {
+  var e = estado({
+    gastos: [
+      gasto({ id: "c", tipo: "cuotas", cuotas: 3, fecha: "2026-01-01" }),
+      gasto({ id: "f", tipo: "fijo", fecha: "2026-01-01", hasta: null }),
+    ],
+  });
+  assert.deepEqual(N.deudaEnCuotas(e, "2026-02"), { ARS: 2000, USD: 0 });
+});
+
+/* ======================== Proyección ======================== */
+
+test("la proyección arranca en el mes actual y llega a la última cuota", function () {
+  var hoy = N.mesActual();
+  var e = estado({
+    gastos: [gasto({ tipo: "cuotas", cuotas: 12, fecha: hoy + "-01" })],
+  });
+  var filas = N.proyeccion(e);
+  assert.equal(filas[0].mes, hoy);
+  assert.equal(filas[0].esActual, true);
+  assert.equal(filas.length, 12);
+  assert.equal(filas[11].terminan, 1);
+});
