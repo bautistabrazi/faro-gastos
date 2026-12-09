@@ -29,7 +29,9 @@
   // v3: campos opcionales nuevos: `adelantos` (gastos en cuotas), `cambios`
   //     (fijos) y `cotizacion` (del dólar). Los respaldos v1 y v2 se abren
   //     igual: simplemente no tienen esos campos.
-  var VERSION = 3;
+  // v4: lista nueva `diarios` (gastos del día a día). Los respaldos
+  //     anteriores se abren con la lista vacía.
+  var VERSION = 4;
 
   // Categorías de GASTOS con las que arranca la app la primera vez. Son
   // opcionales: la persona puede borrarlas o agregar las suyas desde Ajustes.
@@ -60,6 +62,7 @@
       }),
       gastos: [],
       ingresos: [],     // sueldos y otras entradas de plata (ver forma abajo)
+      diarios: [],      // gastos del día a día (ver normalizarDiario)
       cotizacion: null, // { valor, fecha } del dólar, opcional (ver normalizarCotizacion)
     };
   }
@@ -93,6 +96,7 @@
       categoriasIngreso: [],
       gastos: [],
       ingresos: [],
+      diarios: [],
       cotizacion: normalizarCotizacion(datos.cotizacion),
     };
 
@@ -132,7 +136,44 @@
       });
     }
 
+    // --- Gastos diarios ---
+    if (Array.isArray(datos.diarios)) {
+      datos.diarios.forEach(function (d) {
+        var limpio = normalizarDiario(d);
+        if (limpio) salida.diarios.push(limpio);
+      });
+    }
+
     return salida;
+  }
+
+  /* ----------------------------------------------------------------------
+   * normalizarDiario(d)
+   * Valida y limpia UN gasto diario. Devuelve el gasto saneado o null si es
+   * basura (sin monto válido o sin fecha). A diferencia de un gasto común,
+   * la descripción es opcional (con la categoría alcanza).
+   *
+   * MODELO DE UN GASTO DIARIO:
+   *   { id, monto, moneda ("ARS" | "USD"), categoriaId ("c_..." | null),
+   *     descripcion (texto, puede ser ""), fecha ("YYYY-MM-DD") }
+   * -------------------------------------------------------------------- */
+  function normalizarDiario(d) {
+    if (!d || typeof d !== "object") return null;
+
+    var monto = Number(d.monto);
+    if (!isFinite(monto) || monto <= 0) return null;
+
+    var fecha = typeof d.fecha === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.fecha) ? d.fecha : null;
+    if (!fecha) return null;
+
+    return {
+      id: typeof d.id === "string" ? d.id : nuevoId("d"),
+      monto: monto,
+      moneda: d.moneda === "USD" ? "USD" : "ARS",
+      categoriaId: typeof d.categoriaId === "string" ? d.categoriaId : null,
+      descripcion: typeof d.descripcion === "string" ? d.descripcion.trim().slice(0, 80) : "",
+      fecha: fecha,
+    };
   }
 
   /* ----------------------------------------------------------------------
@@ -427,6 +468,7 @@
     normalizar: normalizar,
     normalizarGasto: normalizarGasto,
     normalizarIngreso: normalizarIngreso,
+    normalizarDiario: normalizarDiario,
     cargar: cargar,
     guardar: guardar,
     exportar: exportar,

@@ -9,6 +9,10 @@
  *      ingresos, la cifra grande es lo que pagás este mes. Es el ancla:
  *      dónde estás parado hoy.
  *
+ *      Debajo, la DIVISIÓN del mes: cuánto es "comprometido" (fijos, cuotas
+ *      y compras de la pantalla Gastos) y cuánto "día a día" (pantalla
+ *      Diario), con montos, porcentajes y una barra.
+ *
  *   1b) "Este mes, por tarjeta" -> cuánto se paga con cada tarjeta este
  *      mes (solo si algún consumo del mes tiene tarjeta asignada).
  *
@@ -17,6 +21,9 @@
  *      ese mes contra el más caro de la lista. Tocás un mes y se abre el
  *      desglose. Si el mes tiene muchos consumos, se muestra una preview y
  *      un botón para verlos todos en una ventana (modal).
+ *
+ *   3) "Meses anteriores" -> los últimos 6 meses ya pasados, cada uno con lo
+ *      que se pagó dividido en comprometido y día a día.
  *
  * La lista llega hasta el último mes con cuotas o gastos fijos con fin. Los
  * fijos indefinidos aparecen en todos los meses pero no estiran la lista.
@@ -62,9 +69,9 @@
       '<p class="pantalla__bajada">Cuánto vas a pagar cada mes, de acá en adelante. ' +
         'Tocá un mes para ver qué lo compone.</p>';
 
-    // Sin gastos no hay nada que proyectar: mostramos un estado vacío con un
-    // botón que lleva directo a cargar el primer gasto.
-    if (!estado.gastos || estado.gastos.length === 0) {
+    // Sin gastos (ni comunes ni diarios) no hay nada que proyectar: mostramos
+    // un estado vacío con un botón que lleva directo a cargar el primer gasto.
+    if (estado.gastos.length === 0 && estado.diarios.length === 0) {
       html +=
         '<div class="vacio">' +
           '<span class="vacio__icono" aria-hidden="true">' + I.svg("tendencia", 26) + '</span>' +
@@ -113,10 +120,53 @@
       }
     }
 
+    html += bloqueHistorial(estado);
+
     html += '</div>';
     contenedor.innerHTML = html;
 
     enganchar(contenedor);
+  }
+
+  /* ==================================================================
+   * BLOQUE "MESES ANTERIORES"
+   * Un renglón por mes ya pasado: el total y, debajo, una barra partida
+   * en comprometido / día a día con los dos montos. No se muestra si
+   * todavía no hay meses anteriores con datos.
+   * ================================================================*/
+  function bloqueHistorial(estado) {
+    var meses = Nucleo.historial(estado, 6);
+    if (meses.length === 0) return "";
+
+    var filas = meses.map(function (m) {
+      var totalARS = m.total.ARS;
+      // Porcentaje de lo comprometido sobre el total en pesos (el resto es día a día).
+      var pctComp = totalARS > 0 ? Math.round(m.comprometido.ARS / totalARS * 100) : 0;
+      return '' +
+      '<div class="historial__fila">' +
+        '<div class="historial__cabeza">' +
+          '<span class="historial__mes">' + F.escapar(capitalizar(nombreMesRelativo(m.mes))) + '</span>' +
+          '<span class="historial__total monto">' + montosHTML(m.total) + '</span>' +
+        '</div>' +
+        (totalARS > 0
+          ? '<div class="division__barra" aria-hidden="true">' +
+              '<span class="division__parte division__parte--comprometido" style="--pct:' + pctComp + '"></span>' +
+              '<span class="division__parte division__parte--diario" style="--pct:' + (100 - pctComp) + '"></span>' +
+            '</div>'
+          : '') +
+        '<div class="historial__detalle">' +
+          '<span><span class="division__punto division__punto--comprometido" aria-hidden="true"></span>' +
+            'Comprometido <span class="monto">' + montosHTML(m.comprometido) + '</span></span>' +
+          '<span><span class="division__punto division__punto--diario" aria-hidden="true"></span>' +
+            'Día a día <span class="monto">' + montosHTML(m.diario) + '</span></span>' +
+        '</div>' +
+      '</div>';
+    }).join("");
+
+    return '' +
+    '<h2 class="proy-seccion proy-seccion--historial">Meses anteriores</h2>' +
+    '<p class="proy-nota-horizonte">Lo que pagaste cada mes: comprometido (fijos, cuotas y compras) y día a día.</p>' +
+    '<div class="proy-lista historial">' + filas + '</div>';
   }
 
   /* ==================================================================
@@ -273,7 +323,9 @@
     }
 
     // --- meta: "9 consumos · 2 terminan este mes" ---
-    var meta = fila.items + (fila.items === 1 ? ' consumo' : ' consumos');
+    // (los consumos cuentan los de la pantalla Gastos y los diarios)
+    var consumos = fila.items + fila.diarios;
+    var meta = consumos + (consumos === 1 ? ' consumo' : ' consumos');
     if (fila.terminan > 0) {
       meta += '<span class="ahora__punto"></span>' +
         fila.terminan + (fila.terminan === 1 ? ' termina este mes' : ' terminan este mes');
@@ -302,10 +354,10 @@
     // --- ver / ocultar el desglose ---
     var toggle = '';
     var desglose = '';
-    if (fila.items > 0) {
+    if (consumos > 0) {
       toggle = '<button type="button" class="ahora__toggle" data-mes="' + F.escapar(fila.mes) + '" ' +
         'aria-expanded="' + abierta + '">' +
-        (abierta ? 'Ocultar consumos' : 'Ver los ' + fila.items + (fila.items === 1 ? ' consumo' : ' consumos')) +
+        (abierta ? 'Ocultar consumos' : 'Ver los ' + consumos + (consumos === 1 ? ' consumo' : ' consumos')) +
         '</button>';
       if (abierta) {
         desglose = '<div class="proy-desglose">' + desgloseHTML(estado, fila.mes, PREVIEW) + '</div>';
@@ -338,11 +390,56 @@
       cuerpo +
       usd +
       unificado +
+      divisionHTML(fila) +
       '<div class="ahora__meta">' + meta + '</div>' +
       pico +
       toggle +
       desglose +
     '</article>';
+  }
+
+  /* ------------------------------------------------------------------
+   * divisionHTML(fila)
+   * El bloque "Comprometido / Día a día" de la tarjeta Este mes: una
+   * barra partida en dos y debajo cada grupo con su monto y porcentaje.
+   * Los porcentajes se calculan sobre los pesos (si hay dólares, se
+   * muestran al lado del monto pero no entran en el porcentaje).
+   * No se muestra si el mes no tiene ningún gasto.
+   * ---------------------------------------------------------------- */
+  function divisionHTML(fila) {
+    var comp = fila.comprometido;
+    var dia = fila.diario;
+    var totalARS = comp.ARS + dia.ARS;
+    if (totalARS <= 0 && comp.USD + dia.USD <= 0) return "";
+
+    // Porcentaje de cada grupo sobre el total en pesos (redondeado, y el
+    // segundo como "lo que falta para 100" así siempre suman 100).
+    var pctComp = totalARS > 0 ? Math.round(comp.ARS / totalARS * 100) : 0;
+    var pctDia = totalARS > 0 ? 100 - pctComp : 0;
+
+    // filaGrupo(clase, nombre, ayuda, montos, pct): un renglón de la leyenda.
+    function filaGrupo(clase, nombre, ayuda, montos, pct) {
+      return '' +
+      '<div class="division__fila">' +
+        '<span class="division__punto division__punto--' + clase + '" aria-hidden="true"></span>' +
+        '<span class="division__nombre">' + nombre + ' <span class="division__ayuda">' + ayuda + '</span></span>' +
+        '<span class="division__monto monto">' + montosHTML(montos) +
+          (totalARS > 0 ? ' <span class="division__pct">' + pct + '%</span>' : '') + '</span>' +
+      '</div>';
+    }
+
+    return '' +
+    '<div class="division">' +
+      // La barra: dos partes con el ancho de cada porcentaje. Para lectores
+      // de pantalla, un texto que lo resume.
+      '<div class="division__barra" role="img" aria-label="' +
+        F.escapar('Comprometido ' + pctComp + '%, día a día ' + pctDia + '%') + '">' +
+        '<span class="division__parte division__parte--comprometido" style="--pct:' + pctComp + '"></span>' +
+        '<span class="division__parte division__parte--diario" style="--pct:' + pctDia + '"></span>' +
+      '</div>' +
+      filaGrupo("comprometido", "Comprometido", "fijos, cuotas y compras", comp, pctComp) +
+      filaGrupo("diario", "Día a día", "pantalla Diario", dia, pctDia) +
+    '</div>';
   }
 
   /* ==================================================================
@@ -426,7 +523,8 @@
    * ================================================================*/
   function desgloseHTML(estado, mes, limite) {
     var detalle = Nucleo.detalleDeMes(estado, mes);
-    if (detalle.length === 0) return '<p class="proy-vacio">Sin pagos este mes.</p>';
+    var diarios = Nucleo.totalesDiariosDeMes(estado, mes);
+    if (detalle.length === 0 && diarios.items === 0) return '<p class="proy-vacio">Sin pagos este mes.</p>';
 
     var muestra = isFinite(limite) ? detalle.slice(0, limite) : detalle;
     var html = resumenTarjetasHTML(estado, mes) +
@@ -436,6 +534,16 @@
     if (ocultos > 0) {
       html += '<button type="button" class="proy-desglose__mas" data-ver-mes="' + F.escapar(mes) + '">' +
         '+ ' + ocultos + (ocultos === 1 ? ' consumo más' : ' consumos más') + ' — ver todo</button>';
+    }
+
+    // Al final, los gastos diarios del mes en UNA línea (el detalle está en
+    // la pantalla Diario; tocarla lleva ahí).
+    if (diarios.items > 0) {
+      html += '<button type="button" class="proy-linea proy-linea--diario" data-ir-a="diario">' +
+        '<span class="proy-linea__nombre">Día a día</span>' +
+        '<span class="proy-linea__fijo">' + diarios.items + (diarios.items === 1 ? ' gasto' : ' gastos') + '</span>' +
+        '<span class="proy-linea__monto monto">' + montosHTML(diarios) + '</span>' +
+      '</button>';
     }
     return html;
   }
@@ -507,7 +615,7 @@
       if (verTodo) {
         var m = verTodo.getAttribute("data-ver-mes");
         var estado = window.Gastos.App.estado;
-        var tot = Nucleo.totalesDeMes(estado, m);
+        var tot = Nucleo.divisionDeMes(estado, m).total; // comprometido + día a día
         var titulo = F.escapar(capitalizar(F.nombreMes(m))) + " · " + F.moneda(tot.ARS, "ARS");
         window.Gastos.App.modal(titulo,
           '<div class="proy-desglose proy-desglose--modal">' + desgloseHTML(estado, m, Infinity) + '</div>');

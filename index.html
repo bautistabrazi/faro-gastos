@@ -24,7 +24,7 @@
        al abrir la app. Está en un archivo aparte (no inline) para poder tener
        un Content-Security-Policy estricto sin 'unsafe-inline' en script-src
        (ver vercel.json). -->
-  <script src="js/tema-inicial.js?v=17"></script>
+  <script src="js/tema-inicial.js?v=18"></script>
 
   <!-- Tipografía (Google Fonts): solo Inter, para títulos, texto y montos
        (los montos usan cifras tabulares, ver .monto en base.css). Si no hay
@@ -34,11 +34,11 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
   <!-- Estilos propios. ORDEN IMPORTA: base -> componentes -> layout.
-       El "?v=17" es un truco para forzar al navegador a recargar el CSS/JS
+       El "?v=18" es un truco para forzar al navegador a recargar el CSS/JS
        cuando lo editamos (subir el número). -->
-  <link rel="stylesheet" href="css/base.css?v=17" />
-  <link rel="stylesheet" href="css/componentes.css?v=17" />
-  <link rel="stylesheet" href="css/layout.css?v=17" />
+  <link rel="stylesheet" href="css/base.css?v=18" />
+  <link rel="stylesheet" href="css/componentes.css?v=18" />
+  <link rel="stylesheet" href="css/layout.css?v=18" />
 </head>
 
 <body>
@@ -65,6 +65,13 @@
                 <svg class="icono" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/></svg>
               </span>
               <span class="nav__texto">Gastos</span>
+            </button>
+            <button class="nav__item" data-pantalla="diario" type="button">
+              <span class="nav__icono" aria-hidden="true">
+                <!-- ícono "taza" (lo del día a día) -->
+                <svg class="icono" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M10 2v2"/><path d="M14 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/><path d="M6 2v2"/></svg>
+              </span>
+              <span class="nav__texto">Diario</span>
             </button>
             <button class="nav__item" data-pantalla="ingresos" type="button">
               <span class="nav__icono" aria-hidden="true">
@@ -129,28 +136,29 @@
          app                                 -> une todo y arranca
          registro-sw                         -> instala el Service Worker (PWA/offline)
   -->
-  <script src="js/config.js?v=17"></script>
+  <script src="js/config.js?v=18"></script>
   <!-- Cliente de Supabase (expone window.supabase.createClient). Alojado en
        el propio proyecto (ver js/vendor/supabase.js) en vez de por CDN: nos
        pasó que cargarlo desde jsdelivr fallaba de forma intermitente, y es
        una pieza crítica (sin esto no hay login ni sincronización). Si por lo
        que sea no llegara a cargar, la app igual funciona en modo local. -->
-  <script src="js/vendor/supabase.js?v=17"></script>
+  <script src="js/vendor/supabase.js?v=18"></script>
 
-  <script src="js/formato.js?v=17"></script>
-  <script src="js/nucleo.js?v=17"></script>
-  <script src="js/almacenamiento.js?v=17"></script>
-  <script src="js/fusion.js?v=17"></script>
-  <script src="js/iconos.js?v=17"></script>
-  <script src="js/tema.js?v=17"></script>
-  <script src="js/nube.js?v=17"></script>
-  <script src="js/sincronizacion.js?v=17"></script>
-  <script src="js/dialogos.js?v=17"></script>
-  <script src="js/vista-gastos.js?v=17"></script>
-  <script src="js/vista-ingresos.js?v=17"></script>
-  <script src="js/vista-proyeccion.js?v=17"></script>
-  <script src="js/vista-ajustes.js?v=17"></script>
-  <script src="js/app.js?v=17"></script>
-  <script src="js/registro-sw.js?v=17"></script>
+  <script src="js/formato.js?v=18"></script>
+  <script src="js/nucleo.js?v=18"></script>
+  <script src="js/almacenamiento.js?v=18"></script>
+  <script src="js/fusion.js?v=18"></script>
+  <script src="js/iconos.js?v=18"></script>
+  <script src="js/tema.js?v=18"></script>
+  <script src="js/nube.js?v=18"></script>
+  <script src="js/sincronizacion.js?v=18"></script>
+  <script src="js/dialogos.js?v=18"></script>
+  <script src="js/vista-gastos.js?v=18"></script>
+  <script src="js/vista-diario.js?v=18"></script>
+  <script src="js/vista-ingresos.js?v=18"></script>
+  <script src="js/vista-proyeccion.js?v=18"></script>
+  <script src="js/vista-ajustes.js?v=18"></script>
+  <script src="js/app.js?v=18"></script>
+  <script src="js/registro-sw.js?v=18"></script>
 </body>
 </html>

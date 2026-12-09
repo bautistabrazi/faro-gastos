@@ -140,6 +140,12 @@
   .sync-indicador--sincronizando .sync-indicador__texto { display: none; }
 }
 
+/* Con 5 pestañas, en pantallas medianas (tablet, ventana chica) no entra
+   el subtítulo "Control de gastos" al lado de "Faro": lo escondemos. */
+@media (max-width: 860px) {
+  .cabecera__sub { display: none; }
+}
+
 /* mientras se pide iniciar sesión, no mostramos la navegación */
 body.sin-sesion .nav { display: none; }
 
