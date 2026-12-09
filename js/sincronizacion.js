@@ -110,12 +110,13 @@
 
   /* ------------------------------------------------------------------
    * tieneContenido(datos)
-   * ¿Este estado tiene algo cargado por la persona (gastos, ingresos o
-   * tarjetas)? Las categorías no cuentan porque vienen de fábrica.
+   * ¿Este estado tiene algo cargado por la persona (gastos, diarios,
+   * ingresos o tarjetas)? Las categorías no cuentan porque vienen de fábrica.
    * ---------------------------------------------------------------- */
   function tieneContenido(datos) {
     if (!datos || typeof datos !== "object") return false;
     return (Array.isArray(datos.gastos) && datos.gastos.length > 0) ||
+      (Array.isArray(datos.diarios) && datos.diarios.length > 0) ||
       (Array.isArray(datos.ingresos) && datos.ingresos.length > 0) ||
       (Array.isArray(datos.medios) && datos.medios.length > 0);
   }

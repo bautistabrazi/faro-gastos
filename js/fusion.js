@@ -30,7 +30,7 @@
   window.Gastos = window.Gastos || {};
 
   // Las partes del estado que son listas de elementos con `id`.
-  var LISTAS = ["medios", "categorias", "categoriasIngreso", "gastos", "ingresos"];
+  var LISTAS = ["medios", "categorias", "categoriasIngreso", "gastos", "ingresos", "diarios"];
 
   // Las partes del estado que son un valor suelto (no una lista).
   var SUELTOS = ["cotizacion"];
@@ -169,6 +169,10 @@
     (estado.ingresos || []).forEach(function (i) {
       if (i.categoriaId && !categoriasIngreso[i.categoriaId]) i.categoriaId = null;
     });
+    // Los gastos diarios usan las mismas categorías que los gastos.
+    (estado.diarios || []).forEach(function (d) {
+      if (d.categoriaId && !categorias[d.categoriaId]) d.categoriaId = null;
+    });
   }
 
   /* --------------------------------------------------------------------------
@@ -260,9 +264,9 @@
       });
     });
 
-    // 2) Gastos e ingresos: se agregan los que no estén (por id), corrigiendo
-    //    a qué tarjeta y categoría apuntan.
-    ["gastos", "ingresos"].forEach(function (clave) {
+    // 2) Gastos, ingresos y diarios: se agregan los que no estén (por id),
+    //    corrigiendo a qué tarjeta y categoría apuntan.
+    ["gastos", "ingresos", "diarios"].forEach(function (clave) {
       salida[clave] = salida[clave] || [];
       var yaEstan = indexarPorId(salida[clave]);
       (local[clave] || []).forEach(function (x) {

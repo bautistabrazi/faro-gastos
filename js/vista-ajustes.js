@@ -497,6 +497,8 @@
     } else {
       estado.categorias = estado.categorias.filter(function (c) { return c.id !== id; });
       estado.gastos.forEach(function (g) { if (g.categoriaId === id) g.categoriaId = null; });
+      // los gastos diarios usan las mismas categorías
+      estado.diarios.forEach(function (d) { if (d.categoriaId === id) d.categoriaId = null; });
     }
 
     App.aviso("Categoría borrada");
