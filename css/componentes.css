@@ -739,6 +739,74 @@
   text-align: right;
 }
 
+/* ==========================================================================
+ * PANTALLA DIARIO (vista-diario.js)
+ * ========================================================================*/
+
+/* categorías como botones de un toque (en vez de una lista desplegable) */
+.chips-categoria {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-2);
+}
+.chip-categoria {
+  min-height: 36px;
+  padding: 0 var(--esp-3);
+  border-radius: var(--radio-full);
+  border: 1px solid var(--borde);
+  background: var(--superficie);
+  color: var(--texto-2);
+  font-size: var(--txt-sm);
+  font-weight: 500;
+  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease),
+    border-color var(--dur-1) var(--ease);
+}
+.chip-categoria:hover { background: var(--superficie-2); color: var(--texto); }
+.chip-categoria--activo,
+.chip-categoria--activo:hover {
+  background: var(--acento-tenue);
+  border-color: var(--acento);
+  color: var(--acento);
+}
+
+/* selector de mes: ‹ diciembre 2026 › */
+.diario-mes {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-2);
+  margin-bottom: var(--esp-3);
+}
+.diario-mes__nombre { font-size: var(--txt-base); font-weight: 600; }
+.icono-girado { display: inline-flex; transform: rotate(180deg); }
+
+/* el total del mes en el día a día */
+.diario-resumen {
+  padding: var(--esp-4);
+  margin-bottom: var(--esp-5);
+  background: var(--superficie);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-lg);
+  box-shadow: var(--sombra-sm);
+}
+.diario-resumen__etiqueta { font-size: var(--txt-sm); color: var(--texto-2); }
+.diario-resumen__cifra { font-size: var(--txt-2xl, 1.75rem); font-weight: 700; letter-spacing: -0.02em; margin: 2px 0; }
+.diario-resumen__detalle { font-size: var(--txt-sm); color: var(--texto-3); }
+.diario-resumen__detalle .monto { color: var(--texto-2); font-weight: 600; }
+
+/* cada día: "Hoy ........ $ 4.500" y debajo sus gastos */
+.diario-dia + .diario-dia { margin-top: var(--esp-5); }
+.diario-dia__titulo {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: var(--txt-sm);
+  font-weight: 600;
+  color: var(--texto-2);
+  margin-bottom: var(--esp-2);
+}
+.diario-dia__total { color: var(--texto); }
+
 /* Contenido de las ventanas de dialogos.js (adelantar cuotas, etc.) */
 .dialogo { display: flex; flex-direction: column; gap: var(--esp-4); }
 .dialogo__texto { color: var(--texto-2); line-height: 1.5; }

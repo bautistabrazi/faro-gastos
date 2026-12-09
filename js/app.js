@@ -31,7 +31,7 @@
 
   // Pantallas válidas y su orden. El nombre coincide con data-pantalla en el
   // HTML y con la clave dentro de Gastos.Vistas.
-  var PANTALLAS = ["gastos", "ingresos", "proyeccion", "ajustes"];
+  var PANTALLAS = ["gastos", "diario", "ingresos", "proyeccion", "ajustes"];
 
   var App = {
     estado: null,            // se llena en iniciar()
