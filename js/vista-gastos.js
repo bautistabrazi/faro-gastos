@@ -116,13 +116,10 @@
       opcionesCategoria += '<option value="' + F.escapar(c.id) + '">' + F.escapar(c.nombre) + '</option>';
     });
 
-    var hoy = new Date();
-    var hoyISO = hoy.getFullYear() + "-" +
-      String(hoy.getMonth() + 1).padStart(2, "0") + "-" +
-      String(hoy.getDate()).padStart(2, "0");
+    var hoyISO = F.hoyISO();
 
     return '' +
-    '<form class="tarjeta alta" id="form-gasto" autocomplete="off">' +
+    '<form class="tarjeta alta" id="form-gasto" autocomplete="off" novalidate>' +
       '<h2 class="alta__titulo" id="alta-titulo">Agregar gasto</h2>' +
 
       // --- fila principal: descripción + monto ---
@@ -182,7 +179,8 @@
         '<div class="campo-fila">' +
           '<div class="campo">' +
             '<label class="campo__etiqueta" for="gasto-fecha">Fecha de compra</label>' +
-            '<input type="date" id="gasto-fecha" value="' + hoyISO + '" />' +
+            '<input type="date" id="gasto-fecha" value="' + hoyISO + '" ' +
+              'min="' + F.FECHA_MINIMA + '" max="' + F.FECHA_MAXIMA + '" />' +
           '</div>' +
           '<div class="campo">' +
             '<span class="campo__etiqueta">Moneda</span>' +
@@ -469,8 +467,8 @@
       contenedor.querySelector("#gasto-descripcion").focus();
       return;
     }
-    if (!isFinite(monto) || monto <= 0) {
-      App.aviso("El monto no es válido", "peligro");
+    if (F.problemaConMonto(monto)) {
+      App.aviso(F.problemaConMonto(monto), "peligro");
       contenedor.querySelector("#gasto-monto").focus();
       return;
     }
@@ -482,7 +480,8 @@
       monto: monto,
       moneda: monedaElegida(contenedor),
       tipo: tipoActual,
-      fecha: contenedor.querySelector("#gasto-fecha").value ||
+      // (si no se tocó la fecha, es el hoy de ahora; ver F.fechaDelCampo)
+      fecha: F.fechaDelCampo(contenedor.querySelector("#gasto-fecha"), !!editandoId) ||
         Nucleo.mesActual() + "-01",
       medioId: contenedor.querySelector("#gasto-medio").value || null,
       categoriaId: contenedor.querySelector("#gasto-categoria").value || null,
@@ -509,6 +508,13 @@
     }
     if (tipoActual === "fijo") {
       gasto.hasta = contenedor.querySelector("#gasto-hasta").value || null;
+    }
+
+    // Una fecha imposible (año de 5 cifras, 31 de febrero) no se podría
+    // guardar: avisamos en vez de perder el gasto al recargar.
+    if (!F.fechaValida(gasto.fecha)) {
+      App.aviso("La fecha no es válida", "peligro");
+      return;
     }
 
     if (editandoId) {

@@ -886,6 +886,11 @@
 }
 .historial__detalle > span { display: inline-flex; align-items: center; gap: 6px; }
 .historial__detalle .monto { color: var(--texto-2); font-weight: 600; }
+.historial__sin-anotar { font-style: italic; }
+
+/* nota del promedio del día a día, arriba de "Lo que viene" */
+.proy-nota-diario { margin: var(--esp-2) 0 var(--esp-3); }
+.proy-nota-diario strong { color: var(--texto); font-weight: 600; }
 
 /* la línea "Día a día" al final del desglose de un mes (lleva a Diario) */
 .proy-linea--diario {
@@ -1606,4 +1611,22 @@
    para que el nombre y el monto entren en una línea. */
 @media (max-width: 380px) {
   .proy-tarjetas__cuenta { display: none; }
+}
+
+/* ==========================================================================
+ * MONTOS MUY LARGOS
+ * Los formularios no dejan cargar más de 10.000 millones, pero un respaldo
+ * viejo o importado podría traer una cifra gigante. Para que no ensanche la
+ * pantalla (y empuje la navegación afuera), las cifras pueden cortar línea.
+ * ========================================================================*/
+.gasto-item__monto,
+.diario-dia__total,
+.diario-resumen__cifra,
+.historial__total,
+.division__monto,
+.proy-linea__monto,
+.ahora__cifra {
+  min-width: 0;
+  white-space: normal;   /* .monto trae nowrap: acá sí dejamos cortar */
+  overflow-wrap: anywhere;
 }

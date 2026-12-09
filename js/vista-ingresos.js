@@ -74,13 +74,10 @@
       opcionesCategoria += '<option value="' + F.escapar(c.id) + '">' + F.escapar(c.nombre) + '</option>';
     });
 
-    var hoy = new Date();
-    var hoyISO = hoy.getFullYear() + "-" +
-      String(hoy.getMonth() + 1).padStart(2, "0") + "-" +
-      String(hoy.getDate()).padStart(2, "0");
+    var hoyISO = F.hoyISO();
 
     return '' +
-    '<form class="tarjeta alta" id="form-ingreso" autocomplete="off">' +
+    '<form class="tarjeta alta" id="form-ingreso" autocomplete="off" novalidate>' +
       '<h2 class="alta__titulo" id="ingreso-alta-titulo">Agregar ingreso</h2>' +
 
       '<div class="alta__principal">' +
@@ -108,7 +105,8 @@
         '<div class="campo-fila">' +
           '<div class="campo">' +
             '<label class="campo__etiqueta" for="ingreso-fecha">Fecha</label>' +
-            '<input type="date" id="ingreso-fecha" value="' + hoyISO + '" />' +
+            '<input type="date" id="ingreso-fecha" value="' + hoyISO + '" ' +
+              'min="' + F.FECHA_MINIMA + '" max="' + F.FECHA_MAXIMA + '" />' +
           '</div>' +
           '<div class="campo">' +
             '<span class="campo__etiqueta">Moneda</span>' +
@@ -304,8 +302,8 @@
       contenedor.querySelector("#ingreso-descripcion").focus();
       return;
     }
-    if (!isFinite(monto) || monto <= 0) {
-      App.aviso("El monto no es válido", "peligro");
+    if (F.problemaConMonto(monto)) {
+      App.aviso(F.problemaConMonto(monto), "peligro");
       contenedor.querySelector("#ingreso-monto").focus();
       return;
     }
@@ -316,11 +314,18 @@
       monto: monto,
       moneda: monedaElegida(contenedor),
       tipo: tipoActual,
-      fecha: contenedor.querySelector("#ingreso-fecha").value || Nucleo.mesActual() + "-01",
+      // (si no se tocó la fecha, es el hoy de ahora; ver F.fechaDelCampo)
+      fecha: F.fechaDelCampo(contenedor.querySelector("#ingreso-fecha"), !!editandoId) || Nucleo.mesActual() + "-01",
       categoriaId: contenedor.querySelector("#ingreso-categoria").value || null,
     };
     if (tipoActual === "fijo") {
       ingreso.hasta = contenedor.querySelector("#ingreso-hasta").value || null;
+    }
+
+    // Una fecha imposible no se podría guardar: avisamos.
+    if (!F.fechaValida(ingreso.fecha)) {
+      App.aviso("La fecha no es válida", "peligro");
+      return;
     }
 
     if (editandoId) {

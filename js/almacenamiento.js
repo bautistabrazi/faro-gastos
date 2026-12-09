@@ -90,7 +90,10 @@
     if (!datos || typeof datos !== "object") return base;
 
     var salida = {
-      version: VERSION,
+      // Si los datos vienen de una versión MÁS NUEVA de la app, conservamos
+      // ese número: así la sincronización sabe que esta app está vieja y no
+      // pisa la nube (ver sincronizacion.js, esMasNuevo).
+      version: Math.max(VERSION, Number(datos.version) || 0),
       medios: [],
       categorias: [],
       categoriasIngreso: [],
@@ -143,6 +146,14 @@
         if (limpio) salida.diarios.push(limpio);
       });
     }
+
+    // --- Campos que esta versión no conoce ---
+    // Una versión futura puede agregar listas nuevas (como pasó con
+    // `diarios`). Si las tiráramos, al volver a guardar o subir se perderían.
+    // Así que las copiamos tal cual, sin tocarlas.
+    Object.keys(datos).forEach(function (clave) {
+      if (!(clave in salida)) salida[clave] = JSON.parse(JSON.stringify(datos[clave]));
+    });
 
     return salida;
   }

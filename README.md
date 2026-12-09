@@ -64,6 +64,11 @@ dos maneras:
      como un recuadro resaltado ("cuota 3/12"). Si tiene muchos consumos se abre
      una ventana con la lista completa. Al final del desglose, una línea
      "Día a día · N gastos" junta los diarios del mes (tocarla lleva a Diario).
+   - Como los meses futuros no incluyen el día a día, arriba de "Lo que viene"
+     aparece tu **promedio del día a día** (últimos meses completos) y, si
+     tenés ingresos, cada mes muestra cuánto te quedaría restándolo ("≈ te
+     quedarían $X con el día a día"). Es solo una referencia: no se mezcla
+     con lo real.
    - Al final, **"Meses anteriores"**: los últimos 6 meses ya pasados con lo
      que pagaste en cada uno, dividido en comprometido y día a día.
 6. En **Ajustes** administrás tarjetas y categorías, cargás (si querés) la
@@ -289,12 +294,19 @@ datos (ver `js/sincronizacion.js`):
    // -> 1000
    ```
 4. **Después de editar un CSS o un JS**, el navegador puede seguir usando la
-   versión vieja de la caché. Subí el número de `?v=17` a `?v=18` (etc.) en
+   versión vieja de la caché. Subí el número de `?v=19` a `?v=20` (etc.) en
    `index.html` y en la lista `PRECARGA` de `sw.js`, y subí también
    `CACHE_VERSION` en `sw.js`. Para probar en tu compu alcanza con `Ctrl + F5`.
 5. Si los datos quedaron raros, **exportá un respaldo primero** y después probá
    *Ajustes → Borrar todo*. Podés volver a importar el respaldo.
 6. Ver los datos crudos: consola → `JSON.parse(localStorage.getItem("gastos-app-v1"))`.
+7. **"Actualizá la app" en la cabecera**: los datos de tu cuenta los guardó una
+   versión más nueva de Faro que la que tenés abierta (por ejemplo, un celular
+   con la app vieja en caché). Mientras se vea ese aviso no se sube nada, para
+   no borrar datos que esta versión no entiende. Tocalo para recargar.
+8. **Validaciones al cargar**: no se aceptan montos de más de 10.000 millones
+   ni fechas imposibles (años de 5 cifras, 31 de febrero); la app avisa en vez
+   de guardarlos.
 
 ---
 

@@ -239,6 +239,10 @@
       e.preventDefault();
       var desde = ventana.querySelector("#cambio-desde").value;
       var monto = F.parsearMonto(inputMonto.value);
+      if (monto > F.MONTO_MAXIMO) {
+        App.aviso("El monto es demasiado grande", "peligro");
+        return;
+      }
       var nuevo = Nucleo.agregarCambioDeMonto(item, desde, monto);
       if (!nuevo) {
         App.aviso(!(monto > 0) ? "El monto no es válido" : "El mes tiene que ser posterior al primero", "peligro");

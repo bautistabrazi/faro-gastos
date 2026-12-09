@@ -45,6 +45,7 @@
     _indicadorSync: null,    // el botón chiquito de la cabecera que dice si está todo subido
     _appArrancada: false,    // ¿ya se mostró la interfaz normal (no el login)?
     _redibujoDiferido: false, // ¿llegaron datos nuevos mientras la persona escribía?
+    _diaDibujado: null,       // el día ("YYYY-MM-DD") en que se dibujó la pantalla por última vez
 
     // ¿estamos usando la nube (Supabase)? y ¿hay sesión iniciada?
     _modoNube: false,
@@ -59,6 +60,22 @@
       this._nav = document.getElementById("nav");
       this._aviso = document.getElementById("aviso");
       this._indicadorSync = document.getElementById("sync-indicador");
+
+      // Al volver a la app (otra pestaña, celular bloqueado): si cambió el
+      // día desde el último dibujado, redibujamos para que "Hoy", el mes y
+      // las fechas por defecto se actualicen.
+      document.addEventListener("visibilitychange", this._alVolver.bind(this));
+      // Tocar el indicador: si la app quedó vieja, recarga (así baja la
+      // versión nueva); si no, fuerza una sincronización (reintento).
+      var app = this;
+      this._indicadorSync.addEventListener("click", function () {
+        var Sincronizacion = window.Gastos.Sincronizacion;
+        if (Sincronizacion.situacionActual() === "desactualizada") {
+          window.location.reload();
+          return;
+        }
+        if (app._sesionActiva) Sincronizacion.sincronizar();
+      });
 
       // 1. Cargamos los datos locales (cache instantánea; si hay nube, después
       //    se reemplazan por los de la nube).
@@ -196,7 +213,9 @@
         // Si hubo un problema, sincronizar() ya lo marcó en el indicador;
         // igual mostramos la app con lo que haya en este dispositivo.
         var s = Sincronizacion.situacionActual();
-        if (s === "sin-conexion" || s === "error") {
+        if (s === "desactualizada") {
+          self.aviso("Hay una versión nueva de Faro: tocá \u201cActualizá la app\u201d arriba.", "peligro");
+        } else if (s === "sin-conexion" || s === "error") {
           self.aviso("No se pudo sincronizar. Sigo con los datos de este dispositivo.", "peligro");
         }
         self._arrancarApp();
@@ -500,6 +519,7 @@
      * ---------------------------------------------------------------- */
     _dibujar: function (primeraCarga) {
       if (primeraCarga) this.cerrarModal(); // al cambiar de pantalla, cerrar modal
+      this._diaDibujado = window.Gastos.Formato.hoyISO(); // ver _alVolver
       var vista = window.Gastos.Vistas[this.pantalla];
       this._contenedor.innerHTML = "";
       if (vista && typeof vista.montar === "function") {
@@ -580,6 +600,21 @@
     },
 
     /* ------------------------------------------------------------------
+     * _alVolver()
+     * Se llama cuando la pestaña cambia de visible a oculta o al revés.
+     * Si quedó visible y la pantalla se dibujó otro día (la app estuvo
+     * abierta pasada la medianoche), la redibujamos. Si la persona está
+     * escribiendo, no la interrumpimos: los formularios igual toman el
+     * hoy de ahora al guardar (ver Formato.fechaDelCampo).
+     * ---------------------------------------------------------------- */
+    _alVolver: function () {
+      if (document.visibilityState !== "visible") return;
+      if (!this._appArrancada || this._diaDibujado === window.Gastos.Formato.hoyISO()) return;
+      if (this._estaEscribiendo()) return;
+      this.redibujar();
+    },
+
+    /* ------------------------------------------------------------------
      * _estaEscribiendo()
      * ¿Tiene el foco un campo de texto, número o lista dentro de la
      * pantalla? (para no redibujar justo mientras la persona escribe).
@@ -608,6 +643,7 @@
         "sincronizando": { texto: "Guardando…", icono: "nube" },
         "sin-conexion": { texto: "Sin conexión", icono: "nubeNo" },
         "error": { texto: "No se pudo subir", icono: "nubeNo" },
+        "desactualizada": { texto: "Actualizá la app", icono: "nubeNo" },
       };
       var info = TEXTOS[situacion] || TEXTOS.pendiente;
 
@@ -622,7 +658,9 @@
           ? "Sin internet. Tus cambios quedan guardados acá y se suben solos al volver la conexión."
           : situacion === "error"
             ? "No se pudo subir a la nube. Tocá para reintentar."
-            : "Subiendo tus cambios a la nube…";
+            : situacion === "desactualizada"
+              ? "Tus datos se guardaron con una versión más nueva de Faro. Tocá para actualizar; mientras tanto no se sube nada."
+              : "Subiendo tus cambios a la nube…";
       el.title = detalle;
       el.setAttribute("aria-label", detalle);
     },

@@ -22,6 +22,10 @@
  *      desglose. Si el mes tiene muchos consumos, se muestra una preview y
  *      un botón para verlos todos en una ventana (modal).
  *
+ *      Como los meses futuros no incluyen el día a día (solo lo real), si
+ *      hay un promedio de meses anteriores se muestra como referencia: una
+ *      nota arriba de la lista y, con ingresos, un "≈ te quedarían" por mes.
+ *
  *   3) "Meses anteriores" -> los últimos 6 meses ya pasados, cada uno con lo
  *      que se pagó dividido en comprometido y día a día.
  *
@@ -110,8 +114,16 @@
       var maxTotal = 0;
       futuros.forEach(function (f) { if (f.totales.ARS > maxTotal) maxTotal = f.totales.ARS; });
 
+      // Referencia del día a día (los meses futuros no lo incluyen).
+      var promedio = Nucleo.promedioDiarioMensual(estado, 3);
+      if (promedio && promedio.promedio > 0) {
+        html += '<p class="proy-nota-horizonte proy-nota-diario">Estos meses no incluyen el día a día. ' +
+          'Tu promedio ' + (promedio.meses === 1 ? 'del último mes' : 'de los últimos ' + promedio.meses + ' meses') +
+          ' es <strong class="monto">' + F.moneda(Math.round(promedio.promedio), "ARS") + '</strong> por mes.</p>';
+      }
+
       html += '<div class="proy-lista">';
-      futuros.forEach(function (fila) { html += filaMes(estado, fila, maxTotal); });
+      futuros.forEach(function (fila) { html += filaMes(estado, fila, maxTotal, promedio); });
       html += '</div>';
 
       if (futuros.length < futurosTodos.length) {
@@ -133,22 +145,32 @@
    * Un renglón por mes ya pasado: el total y, debajo, una barra partida
    * en comprometido / día a día con los dos montos. No se muestra si
    * todavía no hay meses anteriores con datos.
+   *
+   * Los meses de ANTES de empezar a usar el Diario no muestran "$ 0" en el
+   * día a día (parecería que no gastaste nada): muestran "sin anotar".
    * ================================================================*/
   function bloqueHistorial(estado) {
     var meses = Nucleo.historial(estado, 6);
     if (meses.length === 0) return "";
 
+    // Desde qué mes se anota el día a día (null = todavía nunca).
+    var primerDiario = Nucleo.primerMesDiario(estado);
+
     var filas = meses.map(function (m) {
-      var totalARS = m.total.ARS;
-      // Porcentaje de lo comprometido sobre el total en pesos (el resto es día a día).
-      var pctComp = totalARS > 0 ? Math.round(m.comprometido.ARS / totalARS * 100) : 0;
+      // ¿Ese mes ya se anotaba el día a día? ("YYYY-MM" se compara como texto)
+      var anotado = primerDiario !== null && m.mes >= primerDiario;
+      // Porcentaje de lo comprometido sobre el total en pesos (con los
+      // dólares convertidos si hay cotización); el resto es día a día.
+      var compPesos = Nucleo.pesosParaComparar(m.comprometido, estado);
+      var totalARS = compPesos + Nucleo.pesosParaComparar(m.diario, estado);
+      var pctComp = totalARS > 0 ? Math.round(compPesos / totalARS * 100) : 0;
       return '' +
       '<div class="historial__fila">' +
         '<div class="historial__cabeza">' +
           '<span class="historial__mes">' + F.escapar(capitalizar(nombreMesRelativo(m.mes))) + '</span>' +
           '<span class="historial__total monto">' + montosHTML(m.total) + '</span>' +
         '</div>' +
-        (totalARS > 0
+        (totalARS > 0 && anotado
           ? '<div class="division__barra" aria-hidden="true">' +
               '<span class="division__parte division__parte--comprometido" style="--pct:' + pctComp + '"></span>' +
               '<span class="division__parte division__parte--diario" style="--pct:' + (100 - pctComp) + '"></span>' +
@@ -158,7 +180,9 @@
           '<span><span class="division__punto division__punto--comprometido" aria-hidden="true"></span>' +
             'Comprometido <span class="monto">' + montosHTML(m.comprometido) + '</span></span>' +
           '<span><span class="division__punto division__punto--diario" aria-hidden="true"></span>' +
-            'Día a día <span class="monto">' + montosHTML(m.diario) + '</span></span>' +
+            'Día a día ' + (anotado
+              ? '<span class="monto">' + montosHTML(m.diario) + '</span>'
+              : '<span class="historial__sin-anotar">sin anotar</span>') + '</span>' +
         '</div>' +
       '</div>';
     }).join("");
@@ -357,7 +381,9 @@
     if (consumos > 0) {
       toggle = '<button type="button" class="ahora__toggle" data-mes="' + F.escapar(fila.mes) + '" ' +
         'aria-expanded="' + abierta + '">' +
-        (abierta ? 'Ocultar consumos' : 'Ver los ' + consumos + (consumos === 1 ? ' consumo' : ' consumos')) +
+        (abierta
+          ? (consumos === 1 ? 'Ocultar el consumo' : 'Ocultar consumos')
+          : (consumos === 1 ? 'Ver el consumo' : 'Ver los ' + consumos + ' consumos')) +
         '</button>';
       if (abierta) {
         desglose = '<div class="proy-desglose">' + desgloseHTML(estado, fila.mes, PREVIEW) + '</div>';
@@ -390,7 +416,7 @@
       cuerpo +
       usd +
       unificado +
-      divisionHTML(fila) +
+      divisionHTML(estado, fila) +
       '<div class="ahora__meta">' + meta + '</div>' +
       pico +
       toggle +
@@ -402,19 +428,22 @@
    * divisionHTML(fila)
    * El bloque "Comprometido / Día a día" de la tarjeta Este mes: una
    * barra partida en dos y debajo cada grupo con su monto y porcentaje.
-   * Los porcentajes se calculan sobre los pesos (si hay dólares, se
-   * muestran al lado del monto pero no entran en el porcentaje).
-   * No se muestra si el mes no tiene ningún gasto.
+   * Los porcentajes se calculan en pesos: si hay cotización, los dólares
+   * entran convertidos; si no, quedan afuera del porcentaje (se ven igual
+   * al lado del monto). No se muestra si el mes no tiene ningún gasto.
    * ---------------------------------------------------------------- */
-  function divisionHTML(fila) {
+  function divisionHTML(estado, fila) {
     var comp = fila.comprometido;
     var dia = fila.diario;
-    var totalARS = comp.ARS + dia.ARS;
-    if (totalARS <= 0 && comp.USD + dia.USD <= 0) return "";
+    if (comp.ARS + dia.ARS + comp.USD + dia.USD <= 0) return "";
 
-    // Porcentaje de cada grupo sobre el total en pesos (redondeado, y el
-    // segundo como "lo que falta para 100" así siempre suman 100).
-    var pctComp = totalARS > 0 ? Math.round(comp.ARS / totalARS * 100) : 0;
+    // Cada grupo en pesos comparables, y el total (es el 100%).
+    var compPesos = Nucleo.pesosParaComparar(comp, estado);
+    var totalARS = compPesos + Nucleo.pesosParaComparar(dia, estado);
+
+    // Porcentaje de cada grupo sobre el total (redondeado, y el segundo
+    // como "lo que falta para 100" así siempre suman 100).
+    var pctComp = totalARS > 0 ? Math.round(compPesos / totalARS * 100) : 0;
     var pctDia = totalARS > 0 ? 100 - pctComp : 0;
 
     // filaGrupo(clase, nombre, ayuda, montos, pct): un renglón de la leyenda.
@@ -447,7 +476,9 @@
    * ================================================================*/
   //   maxTotal: el total (ARS) del mes más caro de la lista; es el 100% de
   //             la mini barra.
-  function filaMes(estado, fila, maxTotal) {
+  //   promedio: el promedio del día a día ({ promedio, meses }) o null. Si
+  //             hay, y hay ingresos, se muestra cuánto quedaría restándolo.
+  function filaMes(estado, fila, maxTotal, promedio) {
     var abierta = !!abiertos[fila.mes];
 
     // Debajo del renglón "mes · total" va una línea de resumen:
@@ -460,8 +491,17 @@
     //    por definición y solo alarmaría de más.
     var negativo = false;
     var neto = "";
+    var conDiario = ""; // "≈ te quedarían $X con el día a día" (si hay promedio)
     if (Nucleo.hayIngresos(estado)) {
       var bal = Nucleo.balanceDeMes(estado, fila.mes);
+      // Solo para meses sin gastos diarios cargados (los futuros): restamos
+      // el promedio como estimación aparte, sin mezclarlo con lo real.
+      if (promedio && promedio.promedio > 0 && fila.diarios === 0) {
+        var estimado = bal.ARS.neto - Math.round(promedio.promedio);
+        conDiario = '<span class="proy-mes__apunte monto">≈ ' +
+          (estimado < 0 ? 'te faltarían ' : 'te quedarían ') + F.moneda(Math.abs(estimado), "ARS") +
+          ' con el día a día</span>';
+      }
       negativo = bal.ARS.neto < 0;
       neto =
         '<span class="proy-mes__neto monto ' + (negativo ? 'proy-mes__neto--negativo' : 'proy-mes__neto--positivo') + '">' +
@@ -494,7 +534,7 @@
 
     // Nota: acá NO pasamos por F.escapar() porque ninguna de estas partes viene
     // de texto escrito por la persona (son plantillas fijas + números).
-    var sub = '<span class="proy-mes__mini">' + neto + barra + chip + '</span>' + apunte;
+    var sub = '<span class="proy-mes__mini">' + neto + barra + chip + '</span>' + conDiario + apunte;
 
     var extra = abierta
       ? '<div class="proy-mes__extra">' +
