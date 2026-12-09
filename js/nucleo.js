@@ -44,6 +44,17 @@
  * adelantadas, y el plan termina 3 meses antes. Cancelar el saldo es
  * adelantar todas las que quedan.
  *
+ * GASTOS DIARIOS (lista aparte, `estado.diarios`): lo del día a día (café,
+ * súper, nafta). Son más simples que un gasto: siempre se pagan una sola vez,
+ * en el mes de su fecha, y no tienen tarjeta:
+ *   { id: "d_abc", monto: 3500, moneda: "ARS", categoriaId: "c_comida" | null,
+ *     descripcion: "Café" (puede ser ""), fecha: "2026-12-09" }
+ *
+ * Al unificar, lo que se paga en un mes se divide en dos grupos:
+ *   - COMPROMETIDO: todo lo de la pantalla Gastos (fijos, cuotas y compras).
+ *   - DÍA A DÍA:    los gastos diarios.
+ * Los meses futuros solo muestran lo real (no se estiman los diarios).
+ *
  * CAMBIOS DE MONTO (solo en fijos, gastos e ingresos): "desde marzo 2027 el
  * sueldo pasa a ser $52.000" se guarda como { desde: "2027-03", monto: 52000 }.
  * Antes de marzo vale `monto`; desde marzo, el del cambio. Puede haber varios:
@@ -349,6 +360,56 @@
   }
 
   /**
+   * diariosDeMes(estado, mes)
+   * Los gastos diarios cuya fecha cae en ese mes, del más nuevo al más viejo
+   * (por fecha y, a igual fecha, por id, que incluye la hora de carga).
+   */
+  function diariosDeMes(estado, mes) {
+    var lista = ((estado && estado.diarios) || []).filter(function (d) {
+      return mesDe(d.fecha) === mesDe(mes);
+    });
+    lista.sort(function (a, b) {
+      if (a.fecha !== b.fecha) return a.fecha < b.fecha ? 1 : -1;
+      return a.id < b.id ? 1 : -1;
+    });
+    return lista;
+  }
+
+  /**
+   * totalesDiariosDeMes(estado, mes)
+   * Cuánto se gastó en el día a día ese mes, separado por moneda.
+   * Devuelve { ARS, USD, items } (items = cuántos gastos diarios hay).
+   */
+  function totalesDiariosDeMes(estado, mes) {
+    var total = { ARS: 0, USD: 0, items: 0 };
+    diariosDeMes(estado, mes).forEach(function (d) {
+      total[d.moneda === "USD" ? "USD" : "ARS"] += Number(d.monto) || 0;
+      total.items++;
+    });
+    return total;
+  }
+
+  /**
+   * divisionDeMes(estado, mes)
+   * Lo que se paga ese mes, dividido en los dos grupos (ver encabezado):
+   *   {
+   *     comprometido: { ARS, USD },   // pantalla Gastos: fijos, cuotas, compras
+   *     diario:       { ARS, USD },   // pantalla Diario
+   *     total:        { ARS, USD }    // la suma de los dos
+   *   }
+   */
+  function divisionDeMes(estado, mes) {
+    var comprometido = totalesDeMes(estado, mes);
+    var d = totalesDiariosDeMes(estado, mes);
+    var diario = { ARS: d.ARS, USD: d.USD };
+    return {
+      comprometido: comprometido,
+      diario: diario,
+      total: { ARS: comprometido.ARS + diario.ARS, USD: comprometido.USD + diario.USD },
+    };
+  }
+
+  /**
    * totalesPorMedio(estado, mes)
    * Cuánto se paga ese mes con cada tarjeta / medio de pago, separado por
    * moneda. Lo usa la Proyección para el resumen "Este mes por tarjeta".
@@ -435,20 +496,28 @@
   /**
    * balanceDeMes(estado, mes)
    * El "¿me alcanza?" de un mes puntual: lo que entra menos lo que se paga ESE
-   * mes (sin arrastrar saldos ni restar cuotas de meses futuros).
+   * mes (sin arrastrar saldos ni restar cuotas de meses futuros). Los gastos
+   * incluyen los dos grupos: comprometido + día a día.
    * Devuelve:
    *   {
-   *     ARS: { ingresos, gastos, neto },
-   *     USD: { ingresos, gastos, neto }
+   *     ARS: { ingresos, gastos, neto, comprometido, diario },
+   *     USD: { ingresos, gastos, neto, comprometido, diario }
    *   }
    */
   function balanceDeMes(estado, mes) {
     var ing = totalesIngresosDeMes(estado, mes);
-    var gas = totalesDeMes(estado, mes);
-    return {
-      ARS: { ingresos: ing.ARS, gastos: gas.ARS, neto: ing.ARS - gas.ARS },
-      USD: { ingresos: ing.USD, gastos: gas.USD, neto: ing.USD - gas.USD },
-    };
+    var div = divisionDeMes(estado, mes);
+    // armar(moneda): el balance de una moneda a partir de los totales.
+    function armar(moneda) {
+      return {
+        ingresos: ing[moneda],
+        gastos: div.total[moneda],
+        neto: ing[moneda] - div.total[moneda],
+        comprometido: div.comprometido[moneda],
+        diario: div.diario[moneda],
+      };
+    }
+    return { ARS: armar("ARS"), USD: armar("USD") };
   }
 
   /**
@@ -594,8 +663,11 @@
    *   {
    *     mes:      "2026-09",
    *     esActual: true/false,
-   *     totales:  { ARS, USD },
-   *     items:    número de gastos que caen ese mes,
+   *     totales:  { ARS, USD },     // comprometido + día a día
+   *     comprometido: { ARS, USD }, // solo lo de la pantalla Gastos
+   *     diario:   { ARS, USD },     // solo los gastos diarios
+   *     items:    número de gastos (de la pantalla Gastos) que caen ese mes,
+   *     diarios:  número de gastos diarios de ese mes,
    *     terminan: número de cuotas/fijos que se pagan por ÚLTIMA vez ese mes
    *   }
    */
@@ -630,23 +702,62 @@
       var mes = mesDesdeIndice(idx);
       var detalle = detalleDeMes(estado, mes);
 
-      var totales = { ARS: 0, USD: 0 };
+      // Lo comprometido del mes (pantalla Gastos) y cuántos terminan.
+      var comprometido = { ARS: 0, USD: 0 };
       var terminan = 0;
       for (var j = 0; j < detalle.length; j++) {
-        totales[detalle[j].moneda] += detalle[j].monto;
+        comprometido[detalle[j].moneda] += detalle[j].monto;
         var ultimo = ultimoMesDe(detalle[j].gasto);
         if (ultimo === mes) terminan++;
       }
 
+      // Lo del día a día (en los meses futuros normalmente es 0: solo lo real).
+      var diario = totalesDiariosDeMes(estado, mes);
+
       filas.push({
         mes: mes,
         esActual: idx === desde,
-        totales: totales,
+        totales: { ARS: comprometido.ARS + diario.ARS, USD: comprometido.USD + diario.USD },
+        comprometido: comprometido,
+        diario: { ARS: diario.ARS, USD: diario.USD },
         items: detalle.length,
+        diarios: diario.items,
         terminan: terminan,
       });
     }
     return filas;
+  }
+
+  /**
+   * historial(estado, cantidad)
+   * Los meses ANTERIORES al actual (del más reciente al más viejo), hasta
+   * `cantidad` meses, con lo que se pagó en cada uno dividido en
+   * comprometido y día a día. No va más atrás del primer mes con algún
+   * gasto cargado (así no aparecen meses vacíos de antes de usar la app).
+   *
+   * Devuelve un array de:
+   *   { mes, comprometido: { ARS, USD }, diario: { ARS, USD }, total: { ARS, USD } }
+   */
+  function historial(estado, cantidad) {
+    var actual = indiceMes(mesActual());
+
+    // El primer mes con algo cargado (gasto o diario).
+    var primero = Infinity;
+    var todos = ((estado && estado.gastos) || []).concat((estado && estado.diarios) || []);
+    for (var i = 0; i < todos.length; i++) {
+      var iMes = indiceMes(mesDe(todos[i].fecha));
+      if (!isNaN(iMes) && iMes < primero) primero = iMes;
+    }
+
+    // Desde el mes pasado hacia atrás, sin pasar del primero ni del tope.
+    var hastaAtras = Math.max(primero, actual - (cantidad || 6));
+    var salida = [];
+    for (var idx = actual - 1; idx >= hastaAtras; idx--) {
+      var mes = mesDesdeIndice(idx);
+      var div = divisionDeMes(estado, mes);
+      salida.push({ mes: mes, comprometido: div.comprometido, diario: div.diario, total: div.total });
+    }
+    return salida;
   }
 
   /* ==========================================================================
@@ -713,7 +824,8 @@
   // mostrar u ocultar los totales en dólares.
   function monedasEnUso(estado) {
     var set = { ARS: true };
-    var gastos = (estado && estado.gastos) || [];
+    // Gastos, diarios e ingresos: si alguno está en dólares, hay USD.
+    var gastos = ((estado && estado.gastos) || []).concat((estado && estado.diarios) || []);
     var ingresos = (estado && estado.ingresos) || [];
     for (var i = 0; i < gastos.length; i++) {
       if (gastos[i].moneda === "USD") set.USD = true;
@@ -772,6 +884,11 @@
     detalleDeMes: detalleDeMes,
     totalesDeMes: totalesDeMes,
     totalesPorMedio: totalesPorMedio,
+    // gastos diarios y la división comprometido / día a día
+    diariosDeMes: diariosDeMes,
+    totalesDiariosDeMes: totalesDiariosDeMes,
+    divisionDeMes: divisionDeMes,
+    historial: historial,
     proyeccion: proyeccion,
     // ingresos
     detalleIngresosDeMes: detalleIngresosDeMes,

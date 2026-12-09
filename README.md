@@ -34,10 +34,20 @@ dos maneras:
      Desde la misma ventana se deshace un adelanto.
    - **Cambiar monto** (calendario, solo en fijos): "desde marzo sale $X".
      Los meses anteriores no cambian.
-3. En **Ingresos** cargás el sueldo y cualquier otra entrada de plata. Los
+3. En **Diario** anotás lo del día a día (café, súper, nafta) en dos toques:
+   el monto y la categoría (con botones). La descripción es opcional; la
+   fecha (hoy) y la moneda están en "Más opciones". Ves el total del mes, lo
+   de hoy, el promedio por día y la lista agrupada por día ("Hoy", "Ayer",
+   "Lunes 7"), y con ‹ › te movés entre meses. Estos gastos no tienen cuotas
+   ni tarjeta: se cuentan en el mes de su fecha.
+4. En **Ingresos** cargás el sueldo y cualquier otra entrada de plata. Los
    ingresos fijos también tienen **Cambiar monto** (para un aumento).
-4. En **Proyección** mirás lo que viene mes a mes:
-   - La tarjeta "Este mes" muestra **ingresos − gastos = te queda**, y cada
+5. En **Proyección** mirás lo que viene mes a mes:
+   - La tarjeta "Este mes" muestra **ingresos − gastos = te queda**. Debajo,
+     la **división del mes**: cuánto es **Comprometido** (fijos, cuotas y
+     compras de la pantalla Gastos) y cuánto **Día a día** (pantalla
+     Diario), con montos, porcentajes y una barra. Los meses futuros
+     muestran solo lo real: los gastos diarios no se estiman. Cada
      renglón de "Lo que viene" también muestra su propio "te queda"/"te
      falta" (si hay ingresos cargados) para ese mes puntual.
    - **"Este mes, por tarjeta"**: cuánto pagás con cada tarjeta este mes (solo
@@ -52,8 +62,11 @@ dos maneras:
      empatados los lista ("septiembre y octubre").
    - Tocás un mes para ver el desglose; la **cuota** de cada consumo se muestra
      como un recuadro resaltado ("cuota 3/12"). Si tiene muchos consumos se abre
-     una ventana con la lista completa.
-5. En **Ajustes** administrás tarjetas y categorías, cargás (si querés) la
+     una ventana con la lista completa. Al final del desglose, una línea
+     "Día a día · N gastos" junta los diarios del mes (tocarla lleva a Diario).
+   - Al final, **"Meses anteriores"**: los últimos 6 meses ya pasados con lo
+     que pagaste en cada uno, dividido en comprometido y día a día.
+6. En **Ajustes** administrás tarjetas y categorías, cargás (si querés) la
    **cotización del dólar**, elegís el tema y **descargás un respaldo**. Con
    una cotización cargada, la Proyección suma los dólares en pesos para darte
    un total ("Todo en pesos: te quedan $X"), sin dejar de mostrarlos aparte.
@@ -148,6 +161,7 @@ Gastos/
     ├── dialogos.js           Ventanas de acciones puntuales: adelantar cuotas
     │                         y cambiar el monto de un fijo desde un mes.
     ├── vista-gastos.js       Pantalla "Gastos": alta rápida + registro + buscador.
+    ├── vista-diario.js       Pantalla "Diario": gastos del día a día, agrupados por día.
     ├── vista-ingresos.js     Pantalla "Ingresos": alta rápida + lista.
     ├── vista-proyeccion.js   Pantalla "Proyección": tarjeta "Este mes" + deuda
     │                         + lista de meses + desglose (con modal si son muchos).
@@ -181,12 +195,12 @@ Gastos/
 ### El modelo de datos (lo que se guarda)
 
 Una sola clave en `localStorage`: **`gastos-app-v1`** (el nombre de la clave no
-cambió; adentro `version` es **3**: la 2 agregó los ingresos, la 3 los
-adelantos, los cambios de monto y la cotización). Forma:
+cambió; adentro `version` es **4**: la 2 agregó los ingresos, la 3 los
+adelantos, los cambios de monto y la cotización, la 4 los gastos diarios). Forma:
 
 ```js
 {
-  version: 3,
+  version: 4,
   cotizacion: { valor, fecha } | null,        // pesos por dólar (opcional)
   medios: [ { id, nombre, color } ],          // tarjetas / medios de pago
   categorias: [ { id, nombre } ],             // categorías de gastos
@@ -212,12 +226,20 @@ adelantos, los cambios de monto y la cotización). Forma:
       cambios: [ { desde, monto } ],            // solo "fijo", opcional
       categoriaId                               // opcional (puede ser null)
     }
+  ],
+  diarios: [                                    // gastos del día a día
+    {
+      id, monto, moneda,                        // "ARS" | "USD"
+      fecha,                                    // "YYYY-MM-DD"
+      descripcion,                              // puede ser ""
+      categoriaId                               // usa las categorías de gastos (o null)
+    }
   ]
 }
 ```
 
 Los respaldos viejos (sin `ingresos`, `categoriasIngreso`, `adelantos`,
-`cambios` ni `cotizacion`) se abren igual: `normalizar()` les completa lo que
+`cambios`, `cotizacion` ni `diarios`) se abren igual: `normalizar()` les completa lo que
 falta.
 
 - **Adelantos:** `{ mes: "2026-10", cantidad: 3 }` = en octubre se adelantaron

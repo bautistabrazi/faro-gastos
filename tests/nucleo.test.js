@@ -245,3 +245,78 @@ test("normalizar limpia la cotización y la vuelve null si es inválida", functi
   assert.equal(A.normalizar({ cotizacion: { valor: -3 } }).cotizacion, null);
   assert.equal(A.normalizar({}).cotizacion, null);
 });
+
+/* ======================== Gastos diarios ======================== */
+
+/* ----------------------------------------------------------------------------
+ * diario(datos)
+ * Arma un gasto diario de prueba con valores por defecto.
+ * --------------------------------------------------------------------------*/
+function diario(datos) {
+  return Object.assign({ id: "d_x", monto: 100, moneda: "ARS", categoriaId: null, descripcion: "", fecha: "2026-05-10" }, datos);
+}
+
+test("divisionDeMes separa lo comprometido del día a día", function () {
+  var e = estado({
+    gastos: [gasto({ tipo: "fijo", monto: 1000, fecha: "2026-01-01", hasta: null })],
+    diarios: [
+      diario({ id: "d1", monto: 300, fecha: "2026-05-02" }),
+      diario({ id: "d2", monto: 200, fecha: "2026-05-20" }),
+      diario({ id: "d3", monto: 5, moneda: "USD", fecha: "2026-05-21" }),
+      diario({ id: "d4", monto: 999, fecha: "2026-06-01" }), // otro mes
+    ],
+  });
+  var div = N.divisionDeMes(e, "2026-05");
+  assert.deepEqual(div.comprometido, { ARS: 1000, USD: 0 });
+  assert.deepEqual(div.diario, { ARS: 500, USD: 5 });
+  assert.deepEqual(div.total, { ARS: 1500, USD: 5 });
+  // El más nuevo primero.
+  assert.deepEqual(N.diariosDeMes(e, "2026-05").map(function (d) { return d.id; }), ["d3", "d2", "d1"]);
+});
+
+test("el balance del mes resta también los gastos diarios", function () {
+  var e = estado({
+    gastos: [gasto({ monto: 300, fecha: "2026-05-01" })],
+    diarios: [diario({ monto: 200, fecha: "2026-05-15" })],
+    ingresos: [{ id: "i", descripcion: "Sueldo", monto: 1000, moneda: "ARS", tipo: "fijo", fecha: "2026-01-01", hasta: null }],
+  });
+  var b = N.balanceDeMes(e, "2026-05").ARS;
+  assert.deepEqual([b.gastos, b.comprometido, b.diario, b.neto], [500, 300, 200, 500]);
+});
+
+test("la proyección suma los diarios del mes actual y no estima los futuros", function () {
+  var hoy = N.mesActual();
+  var e = estado({
+    gastos: [gasto({ tipo: "fijo", monto: 1000, fecha: hoy + "-01", hasta: null })],
+    diarios: [diario({ monto: 250, fecha: hoy + "-01" })],
+  });
+  var filas = N.proyeccion(e);
+  assert.deepEqual([filas[0].totales.ARS, filas[0].comprometido.ARS, filas[0].diario.ARS, filas[0].diarios], [1250, 1000, 250, 1]);
+  assert.equal(filas[1].diario.ARS, 0);   // solo lo real
+  assert.equal(filas[1].totales.ARS, 1000);
+});
+
+test("normalizar acepta diarios sin descripción y descarta los inválidos", function () {
+  var A = Gastos.Almacenamiento;
+  var r = A.normalizar({ diarios: [
+    { id: "d1", monto: "350", fecha: "2026-05-01" },
+    { id: "d2", monto: 0, fecha: "2026-05-01" },
+    { id: "d3", monto: 10, fecha: "mayo" },
+  ] });
+  assert.deepEqual(r.diarios, [{ id: "d1", monto: 350, moneda: "ARS", categoriaId: null, descripcion: "", fecha: "2026-05-01" }]);
+  assert.deepEqual(A.normalizar({}).diarios, []);
+});
+
+test("historial devuelve los meses pasados con su división, sin ir antes del primer dato", function () {
+  var hoy = N.mesActual();
+  var mesPasado = N.mesDesdeIndice(N.indiceMes(hoy) - 1);
+  var hace2 = N.mesDesdeIndice(N.indiceMes(hoy) - 2);
+  var e = estado({
+    gastos: [gasto({ tipo: "fijo", monto: 1000, fecha: hace2 + "-01", hasta: null })],
+    diarios: [diario({ monto: 300, fecha: mesPasado + "-15" })],
+  });
+  var h = N.historial(e, 6);
+  assert.deepEqual(h.map(function (m) { return m.mes; }), [mesPasado, hace2]); // no va más atrás
+  assert.deepEqual([h[0].comprometido.ARS, h[0].diario.ARS, h[0].total.ARS], [1000, 300, 1300]);
+  assert.deepEqual(N.historial(estado({}), 6), []);
+});

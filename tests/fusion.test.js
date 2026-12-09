@@ -118,3 +118,14 @@ test("fusionar() no modifica los objetos que recibe", function () {
   Fusion.fusionar(base, local, remoto);
   assert.equal(JSON.stringify(local), copiaLocal);
 });
+
+test("los gastos diarios se fusionan y se limpian sus categorías borradas", function () {
+  var cafe = { id: "c_cafe", nombre: "Café" };
+  var base = estado([], { categorias: [cafe], diarios: [] });
+  var local = estado([], { categorias: [cafe], diarios: [{ id: "d_celu", monto: 10, moneda: "ARS", categoriaId: "c_cafe", descripcion: "", fecha: "2026-05-01" }] });
+  var remoto = estado([], { categorias: [], diarios: [{ id: "d_compu", monto: 20, moneda: "ARS", categoriaId: null, descripcion: "", fecha: "2026-05-01" }] });
+  var r = Fusion.fusionar(base, local, remoto);
+  assert.deepEqual(r.diarios.map(function (d) { return d.id; }).sort(), ["d_celu", "d_compu"]);
+  var delCelu = r.diarios.filter(function (d) { return d.id === "d_celu"; })[0];
+  assert.equal(delCelu.categoriaId, null); // la categoría se borró en la compu
+});
