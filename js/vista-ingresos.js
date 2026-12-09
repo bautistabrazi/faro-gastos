@@ -240,7 +240,7 @@
 
     contenedor.querySelector("#ingreso-cancelar").addEventListener("click", function () {
       editandoId = null;
-      window.Gastos.App.render();
+      window.Gastos.App.redibujar();
     });
 
     form.addEventListener("submit", function (e) {
@@ -331,7 +331,7 @@
       if (accion === "editar") {
         editandoId = id;
         avanzadoAbierto = true;
-        window.Gastos.App.render();
+        window.Gastos.App.redibujar();
         var form = contenedor.querySelector("#form-ingreso");
         if (form) form.scrollIntoView({ behavior: "smooth", block: "start" });
       }

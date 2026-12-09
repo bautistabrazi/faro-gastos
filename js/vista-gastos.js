@@ -335,7 +335,7 @@
     // --- cancelar edición ---
     contenedor.querySelector("#gasto-cancelar").addEventListener("click", function () {
       editandoId = null;
-      window.Gastos.App.render();
+      window.Gastos.App.redibujar();
     });
 
     // --- enviar (agregar o guardar edición) ---
@@ -496,7 +496,7 @@
       if (accion === "editar") {
         editandoId = id;
         avanzadoAbierto = true;        // al editar mostramos todos los campos
-        window.Gastos.App.render();
+        window.Gastos.App.redibujar();
         // llevamos el formulario a la vista
         var form = contenedor.querySelector("#form-gasto");
         if (form) form.scrollIntoView({ behavior: "smooth", block: "start" });

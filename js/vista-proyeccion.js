@@ -388,7 +388,7 @@
       var opHorizonte = e.target.closest("[data-horizonte]");
       if (opHorizonte) {
         horizonte = opHorizonte.getAttribute("data-horizonte");
-        window.Gastos.App.render();
+        window.Gastos.App.redibujar();
         return;
       }
 
@@ -415,7 +415,7 @@
       if (abiertos[mes]) delete abiertos[mes];
       else abiertos[mes] = true;
 
-      window.Gastos.App.render();
+      window.Gastos.App.redibujar();
     });
   }
 

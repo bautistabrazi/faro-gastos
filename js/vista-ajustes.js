@@ -290,7 +290,7 @@
       // --- tema ---
       if (boton.hasAttribute("data-tema")) {
         Tema.aplicar(boton.getAttribute("data-tema"));
-        App.render();
+        App.redibujar();
         return;
       }
 

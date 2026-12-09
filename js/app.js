@@ -10,7 +10,7 @@
  *       App.estado        -> los datos actuales
  *       App.guardar()     -> persiste en disco y vuelve a dibujar
  *       App.irA(nombre)   -> cambia de pantalla
- *       App.render()      -> redibuja la pantalla activa
+ *       App.redibujar()   -> redibuja la pantalla activa
  *       App.aviso(txt)    -> muestra el mensajito flotante
  *
  * Cada archivo vista-*.js se "anota" en Gastos.Vistas con un método montar().
@@ -75,7 +75,7 @@
         this._temaToggle.addEventListener("click", function () {
           window.Gastos.Tema.alternar();
           self._pintarTemaToggle();
-          self.render();
+          self.redibujar();
         });
         this._pintarTemaToggle();
         // Si el tema cambia por otro lado (Ajustes, o el sistema en modo
@@ -441,11 +441,11 @@
     },
 
     /* ------------------------------------------------------------------
-     * render()
+     * redibujar()
      * Redibuja la pantalla activa SIN cambiar de pantalla. Se usa después
      * de modificar datos para reflejar el cambio.
      * ---------------------------------------------------------------- */
-    render: function () {
+    redibujar: function () {
       this._dibujar(false);
     },
 
@@ -479,7 +479,7 @@
           if (err) console.warn("No se pudo subir a la nube (se reintenta al próximo cambio):", err);
         });
       }
-      this.render();
+      this.redibujar();
     },
 
     // ¿En qué modo está la sincronización? Lo usa Ajustes para mostrar el estado.
