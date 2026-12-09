@@ -159,6 +159,8 @@
           '<label class="campo__etiqueta" for="gasto-hasta">Hasta (opcional)</label>' +
           '<input type="month" id="gasto-hasta" />' +
           '<span class="campo__ayuda">Dejalo vacío si no tiene fecha de fin.</span>' +
+          // al editar un fijo con cambios de monto, acá se aclara cuáles hay
+          '<span class="campo__ayuda" id="gasto-ayuda-cambios" hidden></span>' +
         '</div>' +
       '</div>' +
 
@@ -281,10 +283,12 @@
         '<div class="gasto-item__descripcion">' + F.escapar(g.descripcion) + chipMoneda + '</div>' +
         '<div class="gasto-item__meta">' + meta + '</div>' +
       '</div>' +
-      '<div class="gasto-item__monto monto">' + F.moneda(g.monto, g.moneda) + '</div>' +
+      // En los fijos se muestra el monto de HOY (puede haber cambiado).
+      '<div class="gasto-item__monto monto">' + F.moneda(Nucleo.montoVigente(g, Nucleo.mesActual()), g.moneda) + '</div>' +
       // botones solo-ícono: el aria-label dice qué hacen y sobre qué gasto
       '<div class="gasto-item__acciones">' +
         botonAdelantar(g) +
+        botonCambioMonto(g) +
         '<button class="boton-icono" data-accion="editar" type="button" ' +
           'aria-label="Editar ' + F.escapar(g.descripcion) + '" title="Editar">' + I.svg("lapiz", 18) + '</button>' +
         '<button class="boton-icono boton-icono--peligro" data-accion="borrar" type="button" ' +
@@ -306,6 +310,18 @@
     return '<button class="boton-icono" data-accion="adelantar" type="button" ' +
       'aria-label="Adelantar cuotas de ' + F.escapar(g.descripcion) + '" title="Adelantar o cancelar cuotas">' +
       I.svg("adelantar", 18) + '</button>';
+  }
+
+  /* ------------------------------------------------------------------
+   * botonCambioMonto(g)
+   * El botón "Cambiar monto desde un mes" de una fila. Solo para gastos
+   * fijos; para el resto devuelve "".
+   * ---------------------------------------------------------------- */
+  function botonCambioMonto(g) {
+    if (g.tipo !== "fijo") return "";
+    return '<button class="boton-icono" data-accion="cambiar-monto" type="button" ' +
+      'aria-label="Cambiar el monto de ' + F.escapar(g.descripcion) + ' desde un mes" title="Cambiar el monto desde un mes">' +
+      I.svg("cambioMonto", 18) + '</button>';
   }
 
   /* ==================================================================
@@ -488,6 +504,8 @@
         // gasto viejo (si sigue siendo en cuotas).
         var viejo = estado.gastos[i];
         if (gasto.tipo === "cuotas" && viejo.adelantos) gasto.adelantos = viejo.adelantos;
+        // Lo mismo con los cambios de monto de un fijo.
+        if (gasto.tipo === "fijo" && viejo.cambios) gasto.cambios = viejo.cambios;
         estado.gastos[i] = gasto;
       }
       editandoId = null;
@@ -515,6 +533,11 @@
       var fila = boton.closest(".gasto-item");
       var id = fila.getAttribute("data-id");
       var accion = boton.getAttribute("data-accion");
+
+      if (accion === "cambiar-monto") {
+        window.Gastos.Dialogos.cambiarMonto("gastos", id);
+        return;
+      }
 
       if (accion === "adelantar") {
         window.Gastos.Dialogos.adelantarCuotas(id);
@@ -636,6 +659,7 @@
 
     if (g.tipo === "cuotas") contenedor.querySelector("#gasto-cuotas").value = g.cuotas || 1;
     if (g.tipo === "fijo") contenedor.querySelector("#gasto-hasta").value = g.hasta || "";
+    avisoCambiosDeMonto(contenedor.querySelector("#gasto-ayuda-cambios"), g);
 
     // "¿Ya pagaste alguna?" es un atajo solo para cargar un gasto nuevo; al
     // editar, la fecha real ya está fijada y este campo solo confundiría
@@ -664,6 +688,22 @@
   /* ==================================================================
    * AUXILIARES chiquitos
    * ================================================================*/
+
+  /* ------------------------------------------------------------------
+   * avisoCambiosDeMonto(elemento, item)
+   * Al editar un fijo que tiene cambios de monto, aclara en `elemento` que
+   * el monto del formulario es el del primer mes y cuáles son los
+   * cambios. Si no tiene cambios, oculta el elemento.
+   * ---------------------------------------------------------------- */
+  function avisoCambiosDeMonto(elemento, item) {
+    if (!elemento) return;
+    var cambios = item.cambios || [];
+    if (item.tipo !== "fijo" || cambios.length === 0) { elemento.hidden = true; return; }
+    elemento.textContent = "El monto de arriba es el del primer mes. Después cambia: " +
+      cambios.map(function (c) { return "desde " + F.mesCorto(c.desde) + " " + F.moneda(c.monto, item.moneda); }).join(", ") +
+      ". Para tocar esos cambios usá el botón del calendario en la lista.";
+    elemento.hidden = false;
+  }
 
   // Marca visualmente una opción de un segmentado y desmarca las demás.
   function marcarActivo(grupo, opcion) {

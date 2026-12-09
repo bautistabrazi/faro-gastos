@@ -205,3 +205,25 @@ test("normalizar descarta adelantos inválidos o que superan el total", function
   // Sin adelantos válidos, el campo directamente no se guarda.
   assert.equal(A.normalizarGasto(gasto({ tipo: "cuotas", cuotas: 3, adelantos: [] })).adelantos, undefined);
 });
+
+/* ======================== Cambios de monto de los fijos ======================== */
+
+test("un fijo con cambio de monto vale el nuevo monto desde ese mes", function () {
+  var sueldo = { id: "i", descripcion: "Sueldo", monto: 1000, moneda: "ARS", tipo: "fijo", fecha: "2026-01-01", hasta: null };
+  var conAumento = N.agregarCambioDeMonto(sueldo, "2026-04", 1500);
+  conAumento = N.agregarCambioDeMonto(conAumento, "2026-08", 2000);
+  assert.equal(N.impactoEnMes(conAumento, "2026-03"), 1000);
+  assert.equal(N.impactoEnMes(conAumento, "2026-04"), 1500);
+  assert.equal(N.impactoEnMes(conAumento, "2026-07"), 1500);
+  assert.equal(N.impactoEnMes(conAumento, "2026-09"), 2000);
+  assert.equal(N.proximoCambio(conAumento, "2026-05").desde, "2026-08");
+  assert.equal(N.proximoCambio(conAumento, "2026-08"), null);
+  // No se puede "cambiar" desde el primer mes (para eso se edita el monto).
+  assert.equal(N.agregarCambioDeMonto(sueldo, "2026-01", 5), null);
+});
+
+test("un cambio de monto en el mismo mes reemplaza al anterior", function () {
+  var g = gasto({ tipo: "fijo", fecha: "2026-01-01", hasta: null });
+  var c = N.agregarCambioDeMonto(N.agregarCambioDeMonto(g, "2026-05", 1200), "2026-05", 1300);
+  assert.deepEqual(c.cambios, [{ desde: "2026-05", monto: 1300 }]);
+});

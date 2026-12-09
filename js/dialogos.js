@@ -6,6 +6,9 @@
  *
  *   - adelantarCuotas(idGasto): adelantar algunas cuotas o cancelar el
  *     saldo de un gasto en cuotas, y deshacer adelantos.
+ *   - cambiarMonto(lista, id): cambiar desde un mes el monto de un gasto o
+ *     ingreso fijo (un aumento de sueldo, una suscripción que sube), y
+ *     quitar cambios.
  *
  * Usa App.modal() para abrir la ventana y App.guardar() para guardar.
  * Como todo lo que se dibuja con innerHTML, el texto escrito por la persona
@@ -164,18 +167,126 @@
     });
   }
 
+  /* ==================================================================
+   * CAMBIAR EL MONTO DE UN FIJO DESDE UN MES
+   * ================================================================*/
+
+  /* ------------------------------------------------------------------
+   * cambiarMonto(lista, id)
+   * Abre la ventana para cambiar el monto de un fijo a partir de un mes.
+   *   lista: "gastos" o "ingresos" (dónde buscar el elemento)
+   *   id:    el id del gasto o ingreso
+   * Muestra el monto de hoy, un formulario (desde qué mes + monto nuevo) y
+   * la lista de cambios ya cargados, cada uno con "Quitar".
+   * ---------------------------------------------------------------- */
+  function cambiarMonto(lista, id) {
+    var App = window.Gastos.App;
+    var item = Nucleo.buscarPorId(App.estado[lista], id);
+    if (!item || item.tipo !== "fijo") return;
+
+    var hoy = Nucleo.mesActual();
+    var esIngreso = lista === "ingresos";
+    // Por defecto, el cambio arranca el mes que viene (o el siguiente al
+    // primer mes, si el fijo todavía no empezó).
+    var primerMes = Nucleo.mesDe(item.fecha);
+    var desdeSugerido = mesMasN(Nucleo.indiceMes(hoy) >= Nucleo.indiceMes(primerMes) ? hoy : primerMes, 1);
+
+    var html = '<div class="dialogo">' +
+      '<p class="dialogo__texto">Hoy ' + (esIngreso ? 'entran' : 'pagás') + ' <strong class="monto">' +
+        F.moneda(Nucleo.montoVigente(item, hoy), item.moneda) + '</strong> por mes. ' +
+        'Si el monto cambia (un aumento, una suba de precio), cargá desde qué mes. ' +
+        'Los meses anteriores quedan como estaban.</p>' +
+      '<form class="dialogo__form" id="cambio-form" autocomplete="off">' +
+        '<div class="campo-fila">' +
+          '<div class="campo">' +
+            '<label class="campo__etiqueta" for="cambio-desde">Desde</label>' +
+            '<input type="month" id="cambio-desde" required min="' + F.escapar(mesMasN(primerMes, 1)) + '" ' +
+              'value="' + F.escapar(desdeSugerido) + '" />' +
+          '</div>' +
+          '<div class="campo">' +
+            '<label class="campo__etiqueta" for="cambio-monto">Monto nuevo por mes</label>' +
+            '<input type="text" inputmode="decimal" id="cambio-monto" required placeholder="0" />' +
+          '</div>' +
+        '</div>' +
+        '<div class="acciones">' +
+          '<button type="submit" class="boton boton--primario">Guardar cambio</button>' +
+        '</div>' +
+      '</form>';
+
+    // Los cambios ya cargados, con "Quitar".
+    var cambios = item.cambios || [];
+    if (cambios.length > 0) {
+      html += '<h3 class="dialogo__subtitulo">Cambios cargados</h3><div class="dialogo__lista">';
+      cambios.forEach(function (c, i) {
+        html += '<div class="dialogo__fila">' +
+          '<span>Desde ' + F.escapar(F.nombreMes(c.desde)) + ' · <span class="monto">' +
+            F.moneda(c.monto, item.moneda) + '</span></span>' +
+          '<button type="button" class="boton boton--fantasma" data-quitar-cambio="' + i + '">Quitar</button>' +
+        '</div>';
+      });
+      html += '</div>';
+    }
+    html += '</div>';
+
+    var ventana = App.modal("Cambiar monto · " + F.escapar(item.descripcion), html);
+
+    // El monto se formatea con puntos de miles mientras se escribe.
+    var inputMonto = ventana.querySelector("#cambio-monto");
+    inputMonto.addEventListener("input", function () { App.formatearInputMonto(inputMonto); });
+
+    // Guardar el cambio.
+    ventana.querySelector("#cambio-form").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var desde = ventana.querySelector("#cambio-desde").value;
+      var monto = F.parsearMonto(inputMonto.value);
+      var nuevo = Nucleo.agregarCambioDeMonto(item, desde, monto);
+      if (!nuevo) {
+        App.aviso(!(monto > 0) ? "El monto no es válido" : "El mes tiene que ser posterior al primero", "peligro");
+        return;
+      }
+      reemplazarEn(lista, nuevo);
+      App.cerrarModal();
+      App.aviso("Monto actualizado desde " + F.nombreMes(desde), "ok");
+      App.guardar();
+    });
+
+    // Quitar un cambio cargado.
+    ventana.addEventListener("click", function (e) {
+      var boton = e.target.closest("[data-quitar-cambio]");
+      if (!boton) return;
+      var i = parseInt(boton.getAttribute("data-quitar-cambio"), 10);
+      var copia = JSON.parse(JSON.stringify(item));
+      copia.cambios.splice(i, 1);
+      if (copia.cambios.length === 0) delete copia.cambios; // sin cambios, sin campo
+      reemplazarEn(lista, copia);
+      App.aviso("Cambio quitado");
+      App.guardar();
+      cambiarMonto(lista, id); // reabrimos la ventana, actualizada
+    });
+  }
+
+  /* ------------------------------------------------------------------
+   * reemplazarEn(lista, nuevo)
+   * Pone `nuevo` en el lugar del elemento con el mismo id dentro de
+   * App.estado[lista] ("gastos" o "ingresos").
+   * ---------------------------------------------------------------- */
+  function reemplazarEn(lista, nuevo) {
+    var elementos = window.Gastos.App.estado[lista];
+    var i = indiceDe(elementos, nuevo.id);
+    if (i !== -1) elementos[i] = nuevo;
+  }
+
   /* ------------------------------------------------------------------
    * reemplazarGasto(nuevo)
    * Pone `nuevo` en el lugar del gasto con el mismo id dentro del estado.
    * ---------------------------------------------------------------- */
   function reemplazarGasto(nuevo) {
-    var gastos = window.Gastos.App.estado.gastos;
-    var i = indiceDe(gastos, nuevo.id);
-    if (i !== -1) gastos[i] = nuevo;
+    reemplazarEn("gastos", nuevo);
   }
 
   /* ================================================================*/
   window.Gastos.Dialogos = {
     adelantarCuotas: adelantarCuotas,
+    cambiarMonto: cambiarMonto,
   };
 })();

@@ -25,6 +25,8 @@
  *     hasta:       "2027-06",        // solo si tipo === "fijo" (opcional, YYYY-MM)
  *     adelantos:   [ { mes: "2026-10", cantidad: 3 } ],
  *                                     // solo tipo "cuotas", opcional (ver abajo)
+ *     cambios:     [ { desde: "2027-03", monto: 52000 } ],
+ *                                     // solo tipo "fijo", opcional (ver abajo)
  *     medioId:     "m_visa" | null,  // tarjeta / medio de pago (opcional)
  *     categoriaId: "c_calzado" | null
  *   }
@@ -41,6 +43,11 @@
  * ÚLTIMAS del plan: en octubre se paga la cuota normal de ese mes MÁS las 3
  * adelantadas, y el plan termina 3 meses antes. Cancelar el saldo es
  * adelantar todas las que quedan.
+ *
+ * CAMBIOS DE MONTO (solo en fijos, gastos e ingresos): "desde marzo 2027 el
+ * sueldo pasa a ser $52.000" se guarda como { desde: "2027-03", monto: 52000 }.
+ * Antes de marzo vale `monto`; desde marzo, el del cambio. Puede haber varios:
+ * en cada mes vale el último cambio que ya empezó.
  * ==========================================================================*/
 
 (function () {
@@ -130,7 +137,8 @@
         var iHasta = indiceMes(gasto.hasta);
         if (!isNaN(iHasta) && iMes > iHasta) return 0;
       }
-      return monto;
+      // El monto de ESE mes (puede haber cambiado, ver montoVigente).
+      return montoVigente(gasto, mes);
     }
 
     return 0;
@@ -160,6 +168,67 @@
       partes.push("+ " + adelantadas + (adelantadas === 1 ? " adelantada" : " adelantadas"));
     }
     return partes.join(" ");
+  }
+
+  /**
+   * montoVigente(item, mes)
+   * El monto mensual que vale en ese mes un gasto o ingreso FIJO, teniendo
+   * en cuenta sus cambios de monto. Para los demás tipos devuelve `monto`.
+   */
+  function montoVigente(item, mes) {
+    var monto = Number(item && item.monto) || 0;
+    if (!item || item.tipo !== "fijo" || !Array.isArray(item.cambios)) return monto;
+
+    var iMes = indiceMes(mes);
+    var mejor = -Infinity; // el "desde" más reciente que ya empezó, hasta ahora
+    for (var i = 0; i < item.cambios.length; i++) {
+      var iDesde = indiceMes(item.cambios[i].desde);
+      // Sirve si ya empezó (desde <= mes) y es más reciente que el anterior.
+      if (!isNaN(iDesde) && iDesde <= iMes && iDesde >= mejor) {
+        mejor = iDesde;
+        monto = Number(item.cambios[i].monto) || 0;
+      }
+    }
+    return monto;
+  }
+
+  /**
+   * proximoCambio(item, mesRef)
+   * El próximo cambio de monto que todavía no empezó (desde > mesRef), o
+   * null si no hay. Sirve para avisar "desde mar 27: $ X" en la lista.
+   */
+  function proximoCambio(item, mesRef) {
+    if (!item || item.tipo !== "fijo" || !Array.isArray(item.cambios)) return null;
+    var iRef = indiceMes(mesRef || mesActual());
+    var proximo = null;
+    for (var i = 0; i < item.cambios.length; i++) {
+      var c = item.cambios[i];
+      var iDesde = indiceMes(c.desde);
+      // Es futuro y es el más cercano que encontramos hasta ahora.
+      if (iDesde > iRef && (!proximo || iDesde < indiceMes(proximo.desde))) proximo = c;
+    }
+    return proximo;
+  }
+
+  /**
+   * agregarCambioDeMonto(item, desde, monto)
+   * Devuelve una COPIA del gasto/ingreso fijo con un cambio de monto desde
+   * ese mes (si ya había uno ese mismo mes, lo reemplaza). Devuelve null si
+   * no se puede: no es fijo, el monto no es válido, o `desde` no es
+   * posterior al mes en que empieza.
+   */
+  function agregarCambioDeMonto(item, desde, monto) {
+    monto = Number(monto);
+    if (!item || item.tipo !== "fijo" || !isFinite(monto) || monto <= 0) return null;
+    // Tiene que ser después del primer mes (para cambiar el primero, se edita).
+    if (!(indiceMes(desde) > indiceMes(mesDe(item.fecha)))) return null;
+
+    var copia = JSON.parse(JSON.stringify(item));
+    // Sacamos un cambio anterior del mismo mes (si había) y agregamos el nuevo.
+    copia.cambios = (copia.cambios || []).filter(function (c) { return c.desde !== mesDe(desde); });
+    copia.cambios.push({ desde: mesDe(desde), monto: monto });
+    copia.cambios.sort(function (a, b) { return a.desde < b.desde ? -1 : 1; });
+    return copia;
   }
 
   /**
@@ -396,12 +465,24 @@
   }
 
   /**
+   * textoProximoCambio(item)
+   * "  ·  desde mar 27: $ 52.000" si el fijo tiene un cambio de monto que
+   * todavía no empezó; "" si no.
+   */
+  function textoProximoCambio(item) {
+    var F = window.Gastos.Formato;
+    var c = proximoCambio(item);
+    return c ? "  ·  desde " + F.mesCorto(c.desde) + ": " + F.moneda(c.monto, item.moneda) : "";
+  }
+
+  /**
    * resumenDeIngreso(ingreso) -> texto para la lista.
    */
   function resumenDeIngreso(ingreso) {
     var F = window.Gastos.Formato;
     if (ingreso.tipo === "fijo") {
-      return ingreso.hasta ? "Fijo hasta " + F.mesCorto(ingreso.hasta) : "Fijo mensual";
+      return (ingreso.hasta ? "Fijo hasta " + F.mesCorto(ingreso.hasta) : "Fijo mensual") +
+        textoProximoCambio(ingreso);
     }
     return "Único";
   }
@@ -608,9 +689,9 @@
       return texto;
     }
     if (gasto.tipo === "fijo") {
-      return gasto.hasta
+      return (gasto.hasta
         ? "Fijo hasta " + F.mesCorto(gasto.hasta)
-        : "Fijo mensual";
+        : "Fijo mensual") + textoProximoCambio(gasto);
     }
     return "";
   }
@@ -674,6 +755,10 @@
     ingresosOrdenados: ingresosOrdenados,
     resumenDeIngreso: resumenDeIngreso,
     hayIngresos: hayIngresos,
+    // cambios de monto de los fijos
+    montoVigente: montoVigente,
+    proximoCambio: proximoCambio,
+    agregarCambioDeMonto: agregarCambioDeMonto,
     // cuotas
     progresoCuotas: progresoCuotas,
     totalAdelantadas: totalAdelantadas,

@@ -200,6 +200,9 @@
       } else {
         limpio.hasta = null;
       }
+      // Cambios de monto (opcional): solo se guarda el campo si hay alguno.
+      var cambiosGasto = normalizarCambios(g.cambios);
+      if (cambiosGasto.length > 0) limpio.cambios = cambiosGasto;
     }
 
     return limpio;
@@ -235,6 +238,26 @@
       }
     });
     return salida;
+  }
+
+  /* ----------------------------------------------------------------------
+   * normalizarCambios(lista)
+   * Limpia los cambios de monto de un fijo: cada uno necesita un mes
+   * "desde" (YYYY-MM) y un monto mayor a 0. Si hay dos el mismo mes, queda
+   * el último. Devuelve un array ordenado por mes (vacío si no hay).
+   * -------------------------------------------------------------------- */
+  function normalizarCambios(lista) {
+    if (!Array.isArray(lista)) return [];
+    var porMes = {}; // "YYYY-MM" -> monto (así un mes repetido se pisa)
+    lista.forEach(function (c) {
+      if (!c || typeof c.desde !== "string" || !/^\d{4}-\d{2}$/.test(c.desde)) return;
+      var monto = Number(c.monto);
+      if (!isFinite(monto) || monto <= 0) return;
+      porMes[c.desde] = monto;
+    });
+    return Object.keys(porMes).sort().map(function (desde) {
+      return { desde: desde, monto: porMes[desde] };
+    });
   }
 
   /* ----------------------------------------------------------------------
@@ -281,6 +304,9 @@
       limpio.hasta = (typeof i.hasta === "string" && /^\d{4}-\d{2}$/.test(i.hasta))
         ? i.hasta
         : null;
+      // Cambios de monto (opcional): solo se guarda el campo si hay alguno.
+      var cambiosIngreso = normalizarCambios(i.cambios);
+      if (cambiosIngreso.length > 0) limpio.cambios = cambiosIngreso;
     }
 
     return limpio;
