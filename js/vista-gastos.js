@@ -8,7 +8,12 @@
  *      moneda, tarjeta, categoría) está plegado detrás de "Más opciones".
  *
  *   2) La lista (abajo): todos los gastos cargados, del más nuevo al más viejo,
- *      con botones Editar y Borrar en cada uno.
+ *      con botones Duplicar, Editar y Borrar en cada uno (y "Adelantar cuotas"
+ *      en los gastos en cuotas o "Cambiar monto" en los fijos, que abren una
+ *      ventana de dialogos.js).
+ *
+ * "Duplicar" copia un gasto al formulario (con la fecha de hoy) para cargar
+ * rápido una compra que se repite; no se guarda hasta tocar "Agregar".
  *
  * El mismo formulario sirve para AGREGAR y para EDITAR. Cuando se está
  * editando, la variable `editandoId` guarda el id del gasto en cuestión.
@@ -37,6 +42,7 @@
   var filtroTexto = "";        // lo escrito en el buscador del registro
   var registroExpandido = false; // ¿se están mostrando TODOS los gastos, o solo los últimos 3?
   var recienAgregadoId = null; // id del gasto recién agregado (para el "destello" de su fila)
+  var duplicandoId = null;     // id del gasto que se está copiando al formulario, o null
 
   var TOPE_REGISTRO = 3;       // cuántos gastos se ven antes de "Ver todos"
 
@@ -76,6 +82,14 @@
     engancharAlta(contenedor, estado);
     engancharLista(contenedor);
     engancharBuscador(contenedor);
+
+    // Si veníamos de tocar "Duplicar", copiamos ese gasto al formulario
+    // (en modo agregar). Se hace una sola vez: después se limpia.
+    if (duplicandoId) {
+      var original = Nucleo.buscarPorId(estado.gastos, duplicandoId);
+      duplicandoId = null;
+      if (original) cargarCopiaEnFormulario(contenedor, original);
+    }
 
     // Si veníamos de tocar "Editar", cargamos ese gasto en el formulario.
     if (editandoId) {
@@ -158,6 +172,8 @@
           '<label class="campo__etiqueta" for="gasto-hasta">Hasta (opcional)</label>' +
           '<input type="month" id="gasto-hasta" />' +
           '<span class="campo__ayuda">Dejalo vacío si no tiene fecha de fin.</span>' +
+          // al editar un fijo con cambios de monto, acá se aclara cuáles hay
+          '<span class="campo__ayuda" id="gasto-ayuda-cambios" hidden></span>' +
         '</div>' +
       '</div>' +
 
@@ -280,15 +296,47 @@
         '<div class="gasto-item__descripcion">' + F.escapar(g.descripcion) + chipMoneda + '</div>' +
         '<div class="gasto-item__meta">' + meta + '</div>' +
       '</div>' +
-      '<div class="gasto-item__monto monto">' + F.moneda(g.monto, g.moneda) + '</div>' +
+      // En los fijos se muestra el monto de HOY (puede haber cambiado).
+      '<div class="gasto-item__monto monto">' + F.moneda(Nucleo.montoVigente(g, Nucleo.mesActual()), g.moneda) + '</div>' +
       // botones solo-ícono: el aria-label dice qué hacen y sobre qué gasto
       '<div class="gasto-item__acciones">' +
+        botonAdelantar(g) +
+        botonCambioMonto(g) +
+        '<button class="boton-icono" data-accion="duplicar" type="button" ' +
+          'aria-label="Duplicar ' + F.escapar(g.descripcion) + '" title="Duplicar">' + I.svg("copiar", 18) + '</button>' +
         '<button class="boton-icono" data-accion="editar" type="button" ' +
           'aria-label="Editar ' + F.escapar(g.descripcion) + '" title="Editar">' + I.svg("lapiz", 18) + '</button>' +
         '<button class="boton-icono boton-icono--peligro" data-accion="borrar" type="button" ' +
           'aria-label="Borrar ' + F.escapar(g.descripcion) + '" title="Borrar">' + I.svg("papelera", 18) + '</button>' +
       '</div>' +
     '</div>';
+  }
+
+  /* ------------------------------------------------------------------
+   * botonAdelantar(g)
+   * El botón "Adelantar cuotas" de una fila. Solo para gastos en cuotas a
+   * los que les quedan cuotas o que tienen adelantos (para poder
+   * deshacerlos). Para el resto devuelve "".
+   * ---------------------------------------------------------------- */
+  function botonAdelantar(g) {
+    if (g.tipo !== "cuotas") return "";
+    var p = Nucleo.progresoCuotas(g);
+    if (p.restantes === 0 && !p.adelantadas) return "";
+    return '<button class="boton-icono" data-accion="adelantar" type="button" ' +
+      'aria-label="Adelantar cuotas de ' + F.escapar(g.descripcion) + '" title="Adelantar o cancelar cuotas">' +
+      I.svg("adelantar", 18) + '</button>';
+  }
+
+  /* ------------------------------------------------------------------
+   * botonCambioMonto(g)
+   * El botón "Cambiar monto desde un mes" de una fila. Solo para gastos
+   * fijos; para el resto devuelve "".
+   * ---------------------------------------------------------------- */
+  function botonCambioMonto(g) {
+    if (g.tipo !== "fijo") return "";
+    return '<button class="boton-icono" data-accion="cambiar-monto" type="button" ' +
+      'aria-label="Cambiar el monto de ' + F.escapar(g.descripcion) + ' desde un mes" title="Cambiar el monto desde un mes">' +
+      I.svg("cambioMonto", 18) + '</button>';
   }
 
   /* ==================================================================
@@ -335,7 +383,7 @@
     // --- cancelar edición ---
     contenedor.querySelector("#gasto-cancelar").addEventListener("click", function () {
       editandoId = null;
-      window.Gastos.App.render();
+      window.Gastos.App.redibujar();
     });
 
     // --- enviar (agregar o guardar edición) ---
@@ -466,7 +514,15 @@
     if (editandoId) {
       // Reemplazamos el gasto existente (conservando su posición).
       var i = indiceDe(estado.gastos, editandoId);
-      if (i !== -1) estado.gastos[i] = gasto;
+      if (i !== -1) {
+        // Los adelantos no están en el formulario: los conservamos del
+        // gasto viejo (si sigue siendo en cuotas).
+        var viejo = estado.gastos[i];
+        if (gasto.tipo === "cuotas" && viejo.adelantos) gasto.adelantos = viejo.adelantos;
+        // Lo mismo con los cambios de monto de un fijo.
+        if (gasto.tipo === "fijo" && viejo.cambios) gasto.cambios = viejo.cambios;
+        estado.gastos[i] = gasto;
+      }
       editandoId = null;
       App.aviso("Gasto actualizado", "ok");
     } else {
@@ -493,10 +549,31 @@
       var id = fila.getAttribute("data-id");
       var accion = boton.getAttribute("data-accion");
 
+      if (accion === "duplicar") {
+        duplicandoId = id;
+        editandoId = null;             // duplicar siempre es "agregar"
+        avanzadoAbierto = true;        // así se ve la tarjeta y la categoría copiadas
+        window.Gastos.App.redibujar();
+        var formulario = contenedor.querySelector("#form-gasto");
+        if (formulario) formulario.scrollIntoView({ behavior: "smooth", block: "start" });
+        window.Gastos.App.aviso("Copiado al formulario: revisalo y tocá Agregar");
+        return;
+      }
+
+      if (accion === "cambiar-monto") {
+        window.Gastos.Dialogos.cambiarMonto("gastos", id);
+        return;
+      }
+
+      if (accion === "adelantar") {
+        window.Gastos.Dialogos.adelantarCuotas(id);
+        return;
+      }
+
       if (accion === "editar") {
         editandoId = id;
         avanzadoAbierto = true;        // al editar mostramos todos los campos
-        window.Gastos.App.render();
+        window.Gastos.App.redibujar();
         // llevamos el formulario a la vista
         var form = contenedor.querySelector("#form-gasto");
         if (form) form.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -545,7 +622,16 @@
     aplicarVistaRegistro(contenedor);
   }
 
+  /* ------------------------------------------------------------------
+   * aplicarVistaRegistro(contenedor)
+   * Decide qué filas del registro se ven, según lo escrito en el buscador
+   * y si se tocó "Ver todos" (ver las reglas arriba). También actualiza el
+   * botón "Ver todos / Ver menos", el contador del título y el aviso de
+   * "nada coincide".
+   * ---------------------------------------------------------------- */
   function aplicarVistaRegistro(contenedor) {
+    // Lo buscado, sin espacios en las puntas y en minúscula (las filas
+    // guardan su texto buscable también en minúscula, en data-buscar).
     var termino = filtroTexto.trim().toLowerCase();
     var buscando = termino !== "";
     var filas = contenedor.querySelectorAll(".gasto-item");
@@ -554,6 +640,8 @@
     var mostradas = 0;   // cuántas quedan visibles
 
     for (var i = 0; i < filas.length; i++) {
+      // ¿Esta fila coincide? Sin búsqueda, todas coinciden; con búsqueda,
+      // si el término aparece en algún lugar de su texto buscable.
       var matchea = !buscando ||
         (filas[i].getAttribute("data-buscar") || "").indexOf(termino) !== -1;
       if (matchea) coinciden++;
@@ -608,6 +696,7 @@
 
     if (g.tipo === "cuotas") contenedor.querySelector("#gasto-cuotas").value = g.cuotas || 1;
     if (g.tipo === "fijo") contenedor.querySelector("#gasto-hasta").value = g.hasta || "";
+    avisoCambiosDeMonto(contenedor.querySelector("#gasto-ayuda-cambios"), g);
 
     // "¿Ya pagaste alguna?" es un atajo solo para cargar un gasto nuevo; al
     // editar, la fecha real ya está fijada y este campo solo confundiría
@@ -634,8 +723,56 @@
   }
 
   /* ==================================================================
+   * Copiar un gasto al formulario (Duplicar), en modo AGREGAR.
+   * Copia todo menos la fecha (queda la de hoy, que ya trae la
+   * plantilla), los adelantos y los cambios de monto: es una compra nueva.
+   * ================================================================*/
+  function cargarCopiaEnFormulario(contenedor, g) {
+    contenedor.querySelector("#gasto-descripcion").value = g.descripcion;
+    contenedor.querySelector("#gasto-monto").value = F.numero(g.monto);
+
+    // tipo (Único / En cuotas / Fijo)
+    tipoActual = g.tipo;
+    var grupoTipo = contenedor.querySelector("#gasto-tipo");
+    marcarActivo(grupoTipo, grupoTipo.querySelector('[data-tipo="' + g.tipo + '"]'));
+
+    // moneda
+    var grupoMoneda = contenedor.querySelector("#gasto-moneda");
+    marcarActivo(grupoMoneda, grupoMoneda.querySelector('[data-moneda="' + (g.moneda || "ARS") + '"]'));
+
+    // datos propios de cada tipo
+    if (g.tipo === "cuotas") contenedor.querySelector("#gasto-cuotas").value = g.cuotas || 1;
+    if (g.tipo === "fijo") contenedor.querySelector("#gasto-hasta").value = g.hasta || "";
+
+    // tarjeta y categoría (si todavía existen)
+    if (g.medioId) contenedor.querySelector("#gasto-medio").value = g.medioId;
+    if (g.categoriaId) contenedor.querySelector("#gasto-categoria").value = g.categoriaId;
+
+    aplicarAvanzado(contenedor);
+    actualizarSegunTipo(contenedor);
+    // El cursor en el monto, que es lo que más se suele cambiar.
+    contenedor.querySelector("#gasto-monto").focus({ preventScroll: true });
+  }
+
+  /* ==================================================================
    * AUXILIARES chiquitos
    * ================================================================*/
+
+  /* ------------------------------------------------------------------
+   * avisoCambiosDeMonto(elemento, item)
+   * Al editar un fijo que tiene cambios de monto, aclara en `elemento` que
+   * el monto del formulario es el del primer mes y cuáles son los
+   * cambios. Si no tiene cambios, oculta el elemento.
+   * ---------------------------------------------------------------- */
+  function avisoCambiosDeMonto(elemento, item) {
+    if (!elemento) return;
+    var cambios = item.cambios || [];
+    if (item.tipo !== "fijo" || cambios.length === 0) { elemento.hidden = true; return; }
+    elemento.textContent = "El monto de arriba es el del primer mes. Después cambia: " +
+      cambios.map(function (c) { return "desde " + F.mesCorto(c.desde) + " " + F.moneda(c.monto, item.moneda); }).join(", ") +
+      ". Para tocar esos cambios usá el botón del calendario en la lista.";
+    elemento.hidden = false;
+  }
 
   // Marca visualmente una opción de un segmentado y desmarca las demás.
   function marcarActivo(grupo, opcion) {
@@ -646,11 +783,13 @@
     }
   }
 
+  // La moneda marcada en el formulario: "USD" o "ARS".
   function monedaElegida(contenedor) {
     var activo = contenedor.querySelector("#gasto-moneda .segmentado__opcion--activo");
     return activo && activo.getAttribute("data-moneda") === "USD" ? "USD" : "ARS";
   }
 
+  // Posición del elemento con ese id dentro de la lista, o -1.
   function indiceDe(lista, id) {
     for (var i = 0; i < lista.length; i++) if (lista[i].id === id) return i;
     return -1;

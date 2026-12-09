@@ -642,6 +642,17 @@
   margin-top: var(--esp-3);
 }
 
+/* "Todo en pesos: te quedan $X · dólar a $Y" (con cotización cargada) */
+.ahora__unificado {
+  font-size: var(--txt-sm);
+  color: var(--texto-2);
+  margin-top: var(--esp-1);
+}
+.ahora__unificado .monto { font-weight: 600; color: var(--texto); }
+.ahora__dolar { color: var(--texto-3); }
+/* "≈ $X en total" en el bloque de cuotas pendientes */
+.proy-deuda__total { display: block; font-size: var(--txt-xs); font-weight: 500; color: var(--texto-3); }
+
 .ahora__meta {
   display: flex;
   align-items: center;
@@ -727,6 +738,81 @@
   color: var(--texto);
   text-align: right;
 }
+
+/* Contenido de las ventanas de dialogos.js (adelantar cuotas, etc.) */
+.dialogo { display: flex; flex-direction: column; gap: var(--esp-4); }
+.dialogo__texto { color: var(--texto-2); line-height: 1.5; }
+.dialogo__texto strong { color: var(--texto); }
+.dialogo__texto--suave { color: var(--texto-3); font-size: var(--txt-sm); }
+.dialogo__form .campo { margin-bottom: var(--esp-2); }
+.dialogo__resultado {
+  font-size: var(--txt-sm);
+  color: var(--texto);
+  background: var(--superficie-2);
+  border-radius: var(--radio-md);
+  padding: var(--esp-2) var(--esp-3);
+  margin-bottom: var(--esp-3);
+}
+.dialogo__resultado:empty { display: none; }
+.dialogo__subtitulo { font-size: var(--txt-sm); font-weight: 600; color: var(--texto-2); }
+.dialogo__lista { display: flex; flex-direction: column; }
+.dialogo__fila {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-3);
+  padding: var(--esp-2) 0;
+}
+.dialogo__fila + .dialogo__fila { border-top: 1px solid var(--borde); }
+
+/* "Este mes, por tarjeta": una tarjeta con una fila por medio de pago */
+.proy-tarjetas {
+  padding: var(--esp-3) var(--esp-4);
+  margin-bottom: var(--esp-4);
+  background: var(--superficie);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-lg);
+  box-shadow: var(--sombra-sm);
+}
+.proy-tarjetas__titulo {
+  font-size: var(--txt-sm);
+  font-weight: 500;
+  color: var(--texto-2);
+  margin-bottom: var(--esp-2);
+}
+.proy-tarjetas__fila {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  padding: var(--esp-2) 0;
+}
+.proy-tarjetas__fila + .proy-tarjetas__fila { border-top: 1px solid var(--borde); }
+.proy-tarjetas__color {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--cat, var(--acento));
+}
+.proy-tarjetas__nombre {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.proy-tarjetas__cuenta { font-size: var(--txt-xs); color: var(--texto-3); white-space: nowrap; }
+.proy-tarjetas__monto { font-weight: 600; text-align: right; white-space: nowrap; }
+
+/* la línea "Por tarjeta" arriba del desglose de un mes */
+.proy-desglose__tarjetas {
+  font-size: var(--txt-xs);
+  color: var(--texto-2);
+  margin-bottom: var(--esp-2);
+  line-height: 1.6;
+}
+.proy-desglose__tarjeta { white-space: nowrap; }
 
 .proy-nota-horizonte {
   font-size: var(--txt-sm);
@@ -1379,4 +1465,10 @@
   /* modal con menos margen interno */
   .modal__cabeza { padding-left: var(--esp-5); }
   .modal__cuerpo { padding-left: var(--esp-5); padding-right: var(--esp-5); }
+}
+
+/* "Este mes, por tarjeta" en pantallas chicas: sin la cantidad de consumos,
+   para que el nombre y el monto entren en una línea. */
+@media (max-width: 380px) {
+  .proy-tarjetas__cuenta { display: none; }
 }

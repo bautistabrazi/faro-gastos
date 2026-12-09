@@ -10,6 +10,8 @@
  *   - "Fijo":  entra todos los meses (el sueldo), opcionalmente hasta un mes.
  *
  * Igual que en Gastos: arriba un alta rápida, abajo la lista con Editar/Borrar.
+ * Los ingresos fijos tienen además "Cambiar monto desde un mes" (un aumento
+ * de sueldo), que abre una ventana de dialogos.js.
  * Reutiliza las mismas clases de CSS que Gastos (.alta, .campo, .gasto-item...).
  * ==========================================================================*/
 
@@ -120,6 +122,8 @@
           '<label class="campo__etiqueta" for="ingreso-hasta">Hasta (opcional)</label>' +
           '<input type="month" id="ingreso-hasta" />' +
           '<span class="campo__ayuda">Dejalo vacío si no tiene fecha de fin.</span>' +
+          // al editar un fijo con cambios de monto, acá se aclara cuáles hay
+          '<span class="campo__ayuda" id="ingreso-ayuda-cambios" hidden></span>' +
         '</div>' +
         '<div class="campo">' +
           '<label class="campo__etiqueta" for="ingreso-categoria">Categoría</label>' +
@@ -171,6 +175,12 @@
     '</section>';
   }
 
+  /* ------------------------------------------------------------------
+   * filaIngresoHTML(ing, estado)
+   * Una fila de la lista de ingresos: avatar con iniciales, descripción,
+   * resumen ("Fijo mensual — 1 dic 2026 · Sueldo"), monto en verde y los
+   * botones de acción.
+   * ---------------------------------------------------------------- */
   function filaIngresoHTML(ing, estado) {
     var categoria = Nucleo.buscarPorId(estado.categoriasIngreso, ing.categoriaId);
 
@@ -194,15 +204,30 @@
         '<div class="gasto-item__descripcion">' + F.escapar(ing.descripcion) + chipMoneda + '</div>' +
         '<div class="gasto-item__meta">' + meta + '</div>' +
       '</div>' +
-      '<div class="gasto-item__monto gasto-item__monto--positivo monto">+ ' + F.moneda(ing.monto, ing.moneda) + '</div>' +
+      // En los fijos se muestra el monto de HOY (puede haber cambiado).
+      '<div class="gasto-item__monto gasto-item__monto--positivo monto">+ ' +
+        F.moneda(Nucleo.montoVigente(ing, Nucleo.mesActual()), ing.moneda) + '</div>' +
       // botones solo-ícono: el aria-label dice qué hacen y sobre qué ingreso
       '<div class="gasto-item__acciones">' +
+        botonCambioMonto(ing) +
         '<button class="boton-icono" data-accion="editar" type="button" ' +
           'aria-label="Editar ' + F.escapar(ing.descripcion) + '" title="Editar">' + I.svg("lapiz", 18) + '</button>' +
         '<button class="boton-icono boton-icono--peligro" data-accion="borrar" type="button" ' +
           'aria-label="Borrar ' + F.escapar(ing.descripcion) + '" title="Borrar">' + I.svg("papelera", 18) + '</button>' +
       '</div>' +
     '</div>';
+  }
+
+  /* ------------------------------------------------------------------
+   * botonCambioMonto(ing)
+   * El botón "Cambiar monto desde un mes" de una fila. Solo para ingresos
+   * fijos; para los únicos devuelve "".
+   * ---------------------------------------------------------------- */
+  function botonCambioMonto(ing) {
+    if (ing.tipo !== "fijo") return "";
+    return '<button class="boton-icono" data-accion="cambiar-monto" type="button" ' +
+      'aria-label="Cambiar el monto de ' + F.escapar(ing.descripcion) + ' desde un mes" title="Cambiar el monto desde un mes">' +
+      I.svg("cambioMonto", 18) + '</button>';
   }
 
   /* ==================================================================
@@ -240,7 +265,7 @@
 
     contenedor.querySelector("#ingreso-cancelar").addEventListener("click", function () {
       editandoId = null;
-      window.Gastos.App.render();
+      window.Gastos.App.redibujar();
     });
 
     form.addEventListener("submit", function (e) {
@@ -300,7 +325,13 @@
 
     if (editandoId) {
       var i = indiceDe(estado.ingresos, editandoId);
-      if (i !== -1) estado.ingresos[i] = ingreso;
+      if (i !== -1) {
+        // Los cambios de monto no están en el formulario: los conservamos
+        // del ingreso viejo (si sigue siendo fijo).
+        var viejo = estado.ingresos[i];
+        if (ingreso.tipo === "fijo" && viejo.cambios) ingreso.cambios = viejo.cambios;
+        estado.ingresos[i] = ingreso;
+      }
       editandoId = null;
       App.aviso("Ingreso actualizado", "ok");
     } else {
@@ -328,10 +359,15 @@
       var accion = boton.getAttribute("data-accion");
       var estado = window.Gastos.App.estado;
 
+      if (accion === "cambiar-monto") {
+        window.Gastos.Dialogos.cambiarMonto("ingresos", id);
+        return;
+      }
+
       if (accion === "editar") {
         editandoId = id;
         avanzadoAbierto = true;
-        window.Gastos.App.render();
+        window.Gastos.App.redibujar();
         var form = contenedor.querySelector("#form-ingreso");
         if (form) form.scrollIntoView({ behavior: "smooth", block: "start" });
       }
@@ -370,6 +406,7 @@
     marcarActivo(grupoMoneda, grupoMoneda.querySelector('[data-moneda="' + (ing.moneda || "ARS") + '"]'));
 
     if (ing.tipo === "fijo") contenedor.querySelector("#ingreso-hasta").value = ing.hasta || "";
+    avisoCambiosDeMonto(contenedor.querySelector("#ingreso-ayuda-cambios"), ing);
     if (ing.categoriaId) contenedor.querySelector("#ingreso-categoria").value = ing.categoriaId;
 
     aplicarAvanzado(contenedor);
@@ -379,6 +416,24 @@
   /* ==================================================================
    * AUXILIARES
    * ================================================================*/
+
+  /* ------------------------------------------------------------------
+   * avisoCambiosDeMonto(elemento, ing)
+   * Al editar un ingreso fijo con cambios de monto, aclara en `elemento`
+   * que el monto del formulario es el del primer mes y cuáles son los
+   * cambios. Si no tiene cambios, oculta el elemento.
+   * ---------------------------------------------------------------- */
+  function avisoCambiosDeMonto(elemento, ing) {
+    if (!elemento) return;
+    var cambios = ing.cambios || [];
+    if (ing.tipo !== "fijo" || cambios.length === 0) { elemento.hidden = true; return; }
+    elemento.textContent = "El monto de arriba es el del primer mes. Después cambia: " +
+      cambios.map(function (c) { return "desde " + F.mesCorto(c.desde) + " " + F.moneda(c.monto, ing.moneda); }).join(", ") +
+      ". Para tocar esos cambios usá el botón del calendario en la lista.";
+    elemento.hidden = false;
+  }
+
+  // Marca visualmente una opción de un segmentado y desmarca las demás.
   function marcarActivo(grupo, opcion) {
     if (!grupo || !opcion) return;
     var todas = grupo.querySelectorAll(".segmentado__opcion");
@@ -387,11 +442,13 @@
     }
   }
 
+  // La moneda marcada en el formulario: "USD" o "ARS".
   function monedaElegida(contenedor) {
     var activo = contenedor.querySelector("#ingreso-moneda .segmentado__opcion--activo");
     return activo && activo.getAttribute("data-moneda") === "USD" ? "USD" : "ARS";
   }
 
+  // Posición del elemento con ese id dentro de la lista, o -1.
   function indiceDe(lista, id) {
     for (var i = 0; i < lista.length; i++) if (lista[i].id === id) return i;
     return -1;

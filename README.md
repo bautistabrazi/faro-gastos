@@ -26,11 +26,23 @@ dos maneras:
    Al **editar** un gasto en cuotas ves cuánto llevás pagado y cuánto falta.
    Al **agregar** uno en cuotas, si ya la venías pagando antes de usar Faro,
    completá "¿Ya pagaste alguna?" y la fecha de compra se calcula sola.
-3. En **Ingresos** cargás el sueldo y cualquier otra entrada de plata.
+   Botones de cada fila:
+   - **Duplicar** (dos hojas): copia el gasto al formulario con la fecha de
+     hoy, para cargar rápido una compra que se repite.
+   - **Adelantar cuotas** (flechas dobles, solo en cuotas): adelantás algunas
+     cuotas o cancelás el saldo. Se pagan este mes y el plan termina antes.
+     Desde la misma ventana se deshace un adelanto.
+   - **Cambiar monto** (calendario, solo en fijos): "desde marzo sale $X".
+     Los meses anteriores no cambian.
+3. En **Ingresos** cargás el sueldo y cualquier otra entrada de plata. Los
+   ingresos fijos también tienen **Cambiar monto** (para un aumento).
 4. En **Proyección** mirás lo que viene mes a mes:
    - La tarjeta "Este mes" muestra **ingresos − gastos = te queda**, y cada
      renglón de "Lo que viene" también muestra su propio "te queda"/"te
      falta" (si hay ingresos cargados) para ese mes puntual.
+   - **"Este mes, por tarjeta"**: cuánto pagás con cada tarjeta este mes (solo
+     si algún consumo del mes tiene tarjeta). El desglose de cada mes también
+     arranca con el subtotal por tarjeta.
    - Abajo, **"Cuotas pendientes"**: el total que te falta pagar sumando todas
      las cuotas (los gastos fijos no cuentan como deuda: se pueden cancelar).
    - La lista "Lo que viene" tiene un filtro de horizonte (**6 meses / 1 año /
@@ -41,8 +53,10 @@ dos maneras:
    - Tocás un mes para ver el desglose; la **cuota** de cada consumo se muestra
      como un recuadro resaltado ("cuota 3/12"). Si tiene muchos consumos se abre
      una ventana con la lista completa.
-5. En **Ajustes** administrás tarjetas y categorías, elegís el tema y
-   **descargás un respaldo**.
+5. En **Ajustes** administrás tarjetas y categorías, cargás (si querés) la
+   **cotización del dólar**, elegís el tema y **descargás un respaldo**. Con
+   una cotización cargada, la Proyección suma los dólares en pesos para darte
+   un total ("Todo en pesos: te quedan $X"), sin dejar de mostrarlos aparte.
 
 > **Importante (modo local):** los datos viven en *este* navegador y *esta*
 > compu. Si limpiás los datos del navegador, cambiás de máquina o de navegador,
@@ -77,11 +91,18 @@ Gastos/
 ├── manifest.webmanifest      Datos para instalarla como app en el celular.
 ├── sw.js                     Service Worker: cache offline (ver js/registro-sw.js).
 ├── vercel.json               Config del hosting (cache de js/css sin guardar).
+├── .vercelignore             Lo que NO se publica (la carpeta tests/).
 ├── .gitignore
 ├── README.md                 Este archivo.
 │
 ├── supabase/
 │   └── schema.sql            SQL para crear la tabla de sincronización.
+│
+├── tests/                    PRUEBAS AUTOMÁTICAS (se corren con `node --test`)
+│   ├── preparar.js           Carga la lógica de js/ dentro de Node.
+│   ├── nucleo.test.js        Cálculos: cuotas, adelantos, fijos, proyección…
+│   ├── fusion.test.js        Cómo se juntan datos de dos dispositivos.
+│   └── sincronizacion.test.js  Sincronización con una nube simulada.
 │
 ├── assets/
 │   ├── icono.svg             Ícono de la app (un faro). Favicon y manifest.
@@ -116,9 +137,16 @@ Gastos/
     │                         de las cuotas. No toca la pantalla.
     ├── almacenamiento.js     Guardado LOCAL (localStorage). Cargar, guardar,
     │                         exportar e importar respaldos, y "sanear" datos.
+    ├── fusion.js             Junta los datos de este dispositivo con los de la
+    │                         nube sin perder nada (fusión de tres vías). Puro.
     ├── tema.js               Tema claro / oscuro / automático.
-    ├── nube.js               Sincronización OPCIONAL con Supabase (login por
-    │                         email + guardar/traer el JSON del usuario).
+    ├── nube.js               Habla con Supabase (OPCIONAL): login por email +
+    │                         traer el JSON y subirlo de forma condicional.
+    ├── sincronizacion.js     Decide cuándo subir y cuándo bajar, marca los
+    │                         cambios pendientes y fusiona si hubo cambios en
+    │                         dos dispositivos. Maneja el indicador "Guardado".
+    ├── dialogos.js           Ventanas de acciones puntuales: adelantar cuotas
+    │                         y cambiar el monto de un fijo desde un mes.
     ├── vista-gastos.js       Pantalla "Gastos": alta rápida + registro + buscador.
     ├── vista-ingresos.js     Pantalla "Ingresos": alta rápida + lista.
     ├── vista-proyeccion.js   Pantalla "Proyección": tarjeta "Este mes" + deuda
@@ -135,23 +163,31 @@ Gastos/
 
 - Todo cuelga de un único objeto global: `window.Gastos`.
   - `Gastos.Formato`, `Gastos.Nucleo`, `Gastos.Almacenamiento`, `Gastos.Tema`
+  - `Gastos.Fusion`, `Gastos.Nube`, `Gastos.Sincronizacion`, `Gastos.Dialogos`
   - `Gastos.App` — el coordinador
   - `Gastos.Vistas.gastos` / `.ingresos` / `.proyeccion` / `.ajustes` — cada pantalla
 - Cada pantalla expone un método `montar(contenedor, ctx)` que:
   1. arma el HTML y lo mete en la columna central,
   2. engancha los eventos (clics, envío de formularios).
-- Cuando algo cambia (agregás un gasto, borrás, importás un respaldo) se llama a
-  `Gastos.App.guardar()`, que **persiste** en el navegador y **vuelve a dibujar**
-  la pantalla activa.
+- Cuando algo cambia (agregás un gasto, borrás) se llama a
+  `Gastos.App.guardar()`, que **persiste** en el navegador, **avisa a la
+  sincronización** (si hay nube) y **vuelve a dibujar** la pantalla activa
+  (`Gastos.App.redibujar()`).
+- Para cambiar TODOS los datos de una vez (importar un respaldo, borrar todo,
+  datos que llegan de otro dispositivo) se usa `Gastos.App.reemplazarEstado()`.
+  Cambia el *contenido* del objeto `App.estado`, no el objeto: así un
+  formulario abierto sigue escribiendo en el lugar correcto.
 
 ### El modelo de datos (lo que se guarda)
 
 Una sola clave en `localStorage`: **`gastos-app-v1`** (el nombre de la clave no
-cambió; adentro `version` es **2** desde que se agregaron los ingresos). Forma:
+cambió; adentro `version` es **3**: la 2 agregó los ingresos, la 3 los
+adelantos, los cambios de monto y la cotización). Forma:
 
 ```js
 {
-  version: 2,
+  version: 3,
+  cotizacion: { valor, fecha } | null,        // pesos por dólar (opcional)
   medios: [ { id, nombre, color } ],          // tarjetas / medios de pago
   categorias: [ { id, nombre } ],             // categorías de gastos
   categoriasIngreso: [ { id, nombre } ],      // categorías de ingresos
@@ -161,7 +197,9 @@ cambió; adentro `version` es **2** desde que se agregaron los ingresos). Forma:
       tipo,                                     // "unico" | "cuotas" | "fijo"
       fecha,                                    // "YYYY-MM-DD"
       cuotas,                                   // solo tipo "cuotas"
+      adelantos: [ { mes, cantidad } ],         // solo "cuotas", opcional
       hasta,                                    // solo tipo "fijo" (opcional, "YYYY-MM")
+      cambios: [ { desde, monto } ],            // solo "fijo", opcional
       medioId, categoriaId                      // opcionales (pueden ser null)
     }
   ],
@@ -171,22 +209,46 @@ cambió; adentro `version` es **2** desde que se agregaron los ingresos). Forma:
       tipo,                                     // "unico" | "fijo"
       fecha,                                    // "YYYY-MM-DD"
       hasta,                                    // solo tipo "fijo" (opcional, "YYYY-MM")
+      cambios: [ { desde, monto } ],            // solo "fijo", opcional
       categoriaId                               // opcional (puede ser null)
     }
   ]
 }
 ```
 
-Los respaldos viejos (sin `ingresos` ni `categoriasIngreso`) se abren igual:
-`normalizar()` les completa lo que falta.
+Los respaldos viejos (sin `ingresos`, `categoriasIngreso`, `adelantos`,
+`cambios` ni `cotizacion`) se abren igual: `normalizar()` les completa lo que
+falta.
+
+- **Adelantos:** `{ mes: "2026-10", cantidad: 3 }` = en octubre se adelantaron
+  3 cuotas. Son siempre las ÚLTIMAS del plan: se pagan ese mes junto con la
+  cuota normal y el plan termina 3 meses antes.
+- **Cambios de monto:** `{ desde: "2027-03", monto: 52000 }` = desde marzo
+  2027 el fijo vale $52.000. Antes vale `monto`.
 
 El tema se guarda aparte, en la clave `gastos-tema` (`"auto"` / `"claro"` /
 `"oscuro"`), porque es una preferencia del dispositivo, no un dato para respaldar.
 
 **Con sincronización**, ese mismo JSON se guarda además en Supabase, en la tabla
-`estados` (columna `datos jsonb`), una fila por usuario. Al iniciar sesión, si la
-nube tiene datos manda la nube; si está vacía, se sube lo que haya local. Después
-cada cambio se sube con ~1 s de retardo.
+`estados` (columna `datos jsonb`), una fila por usuario. Cómo se evita perder
+datos (ver `js/sincronizacion.js`):
+
+- Cada cambio queda marcado como **pendiente** en la clave `gastos-sync` del
+  localStorage hasta que llega a la nube. Esa clave también guarda la
+  **base**: la última versión que este dispositivo vio en la nube.
+- La subida es **condicional**: solo guarda si la columna `actualizado` sigue
+  siendo la que este dispositivo leyó. Si otro dispositivo guardó en el medio,
+  se vuelve a leer, se **fusionan** las dos versiones (`js/fusion.js`) y se
+  reintenta. En la fusión, lo agregado en cada lado se conserva y, si un lado
+  borró algo que el otro editó, gana la edición.
+- Se sincroniza ~1 s después de cada cambio, al volver a la app, al
+  minimizarla o cerrarla, cuando vuelve internet y 30 s después de un error.
+- El indicador de la cabecera dice si está todo **Guardado**, si está
+  **Sin conexión** (los cambios quedan acá y se suben solos) o si **No se pudo
+  subir** (tocándolo se reintenta).
+- La primera vez que se entra con una cuenta en un dispositivo que ya tenía
+  datos propios, se pregunta si sumarlos a la cuenta o usar solo los de la
+  cuenta.
 
 ---
 
@@ -194,19 +256,23 @@ cada cambio se sube con ~1 s de retardo.
 
 1. **Abrí la consola del navegador**: tecla `F12` → pestaña *Console*. Los errores
    aparecen ahí en rojo, con el archivo y la línea.
-2. Los archivos de lógica (`formato.js`, `nucleo.js`) son **funciones puras**: les
-   das datos y devuelven datos. Son los más fáciles de probar sueltos desde la
-   consola, por ejemplo:
+2. **Corré las pruebas automáticas**: desde la carpeta del proyecto,
+   `node --test` (hace falta tener Node.js instalado; no hay que instalar nada
+   más). Si algo de los cálculos o de la sincronización se rompió, te dice qué.
+3. Los archivos de lógica (`formato.js`, `nucleo.js`, `fusion.js`) son
+   **funciones puras**: les das datos y devuelven datos. Son los más fáciles de
+   probar sueltos desde la consola, por ejemplo:
    ```js
    Gastos.Nucleo.impactoEnMes({ tipo:"cuotas", monto:1000, cuotas:3, fecha:"2026-01-10" }, "2026-02")
    // -> 1000
    ```
-3. **Después de editar un CSS o un JS**, el navegador puede seguir usando la
-   versión vieja de la caché. Subí el número de `?v=8` a `?v=9` (etc.) en
-   `index.html` en la línea de ese archivo, o recargá con `Ctrl + F5`.
-4. Si los datos quedaron raros, **exportá un respaldo primero** y después probá
+4. **Después de editar un CSS o un JS**, el navegador puede seguir usando la
+   versión vieja de la caché. Subí el número de `?v=17` a `?v=18` (etc.) en
+   `index.html` y en la lista `PRECARGA` de `sw.js`, y subí también
+   `CACHE_VERSION` en `sw.js`. Para probar en tu compu alcanza con `Ctrl + F5`.
+5. Si los datos quedaron raros, **exportá un respaldo primero** y después probá
    *Ajustes → Borrar todo*. Podés volver a importar el respaldo.
-5. Ver los datos crudos: consola → `JSON.parse(localStorage.getItem("gastos-app-v1"))`.
+6. Ver los datos crudos: consola → `JSON.parse(localStorage.getItem("gastos-app-v1"))`.
 
 ---
 
@@ -358,8 +424,10 @@ la app se pueda instalar y usar hoy — la PWA ya cubre eso.
 - **Los meses se cuentan por mes calendario**, no por ciclo de facturación de la
   tarjeta. Si comprás el 28 y cierra el 20, esta app imputa la cuota a ese mismo
   mes. Es una simplificación a propósito para que sea fácil de cargar.
-- **No se convierten monedas.** Los pesos y los dólares se muestran siempre por
-  separado. No hay cotización.
+- **Los pesos y los dólares se muestran siempre por separado.** Si cargás una
+  cotización en Ajustes, además se muestra un total unificado en pesos. La
+  cotización se carga a mano (no se busca en internet): hay varios tipos de
+  dólar y cada persona usa el suyo.
 - **La proyección no incluye** los gastos fijos sin fecha de fin para decidir
   *hasta dónde* llegar (serían infinitos), pero sí los muestra en cada mes.
 - **El "te queda"/"te falta" es de CADA mes por separado**, tanto en "Este
@@ -377,8 +445,6 @@ la app se pueda instalar y usar hoy — la PWA ya cubre eso.
 ## Futuro (ideas, no hechas todavía)
 
 - Un tablero rápido estilo resumen.
-- *Service worker* para que funcione sin internet una vez cargada y para
-  instalarla mejor en el celular.
 - Tablas normalizadas en Supabase en vez de un solo JSON (para "producción" de
   verdad, con varios usuarios o consultas).
 - Empaquetarla como app mobile (Capacitor u otra). El `nucleo.js` está aislado

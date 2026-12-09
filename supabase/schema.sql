@@ -8,6 +8,10 @@
 -- todo el JSON de la app (gastos, ingresos, categorías, etc.). Simple a
 -- propósito. El "Row Level Security" hace que cada persona solo pueda ver y
 -- editar SU propia fila.
+--
+-- La columna `actualizado` además funciona como "número de versión": la app
+-- solo sobrescribe la fila si `actualizado` sigue siendo el que leyó (ver
+-- subir() en js/nube.js). Así dos dispositivos no se pisan los cambios.
 -- ============================================================================
 
 create table if not exists public.estados (
@@ -31,7 +35,8 @@ create policy "cada usuario ve y edita lo suyo"
 -- Además, en el panel de Supabase:
 --
 -- 1) Authentication -> Providers -> Email:  dejá activado "Email".
---    Para el "enlace mágico" alcanza con eso (no hace falta contraseña).
+--    La app inicia sesión con email + contraseña (y manda un enlace por
+--    mail solo para "¿Olvidaste tu contraseña?").
 --
 -- 2) Authentication -> URL Configuration:
 --      Site URL:           https://TU-APP.vercel.app

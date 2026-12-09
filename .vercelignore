@@ -1,0 +1,2 @@
+# Archivos que NO se publican en Vercel (no hacen falta para que la app ande).
+tests/

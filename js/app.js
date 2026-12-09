@@ -10,8 +10,13 @@
  *       App.estado        -> los datos actuales
  *       App.guardar()     -> persiste en disco y vuelve a dibujar
  *       App.irA(nombre)   -> cambia de pantalla
- *       App.render()      -> redibuja la pantalla activa
+ *       App.redibujar()   -> redibuja la pantalla activa
  *       App.aviso(txt)    -> muestra el mensajito flotante
+ *       App.reemplazarEstado(nuevo) -> cambia TODOS los datos (importar,
+ *                            borrar todo, llegada de datos de la nube)
+ *
+ * La sincronización con la nube la hace sincronizacion.js; acá solo se
+ * le avisa de cada cambio y se muestra su indicador en la cabecera.
  *
  * Cada archivo vista-*.js se "anota" en Gastos.Vistas con un método montar().
  * ==========================================================================*/
@@ -28,15 +33,6 @@
   // HTML y con la clave dentro de Gastos.Vistas.
   var PANTALLAS = ["gastos", "ingresos", "proyeccion", "ajustes"];
 
-  // ¿Este estado tiene algo cargado? (para no pisar datos de la nube con un
-  // estado local recién inicializado, ni al revés).
-  function tieneContenido(datos) {
-    if (!datos || typeof datos !== "object") return false;
-    return (Array.isArray(datos.gastos) && datos.gastos.length > 0) ||
-      (Array.isArray(datos.ingresos) && datos.ingresos.length > 0) ||
-      (Array.isArray(datos.medios) && datos.medios.length > 0);
-  }
-
   var App = {
     estado: null,            // se llena en iniciar()
     pantalla: "proyeccion",  // pantalla activa (la app abre en Proyección)
@@ -46,6 +42,9 @@
     _nav: null,
     _aviso: null,
     _avisoTimeoutId: null,
+    _indicadorSync: null,    // el botón chiquito de la cabecera que dice si está todo subido
+    _appArrancada: false,    // ¿ya se mostró la interfaz normal (no el login)?
+    _redibujoDiferido: false, // ¿llegaron datos nuevos mientras la persona escribía?
 
     // ¿estamos usando la nube (Supabase)? y ¿hay sesión iniciada?
     _modoNube: false,
@@ -59,6 +58,7 @@
       this._contenedor = document.getElementById("contenido");
       this._nav = document.getElementById("nav");
       this._aviso = document.getElementById("aviso");
+      this._indicadorSync = document.getElementById("sync-indicador");
 
       // 1. Cargamos los datos locales (cache instantánea; si hay nube, después
       //    se reemplazan por los de la nube).
@@ -75,7 +75,7 @@
         this._temaToggle.addEventListener("click", function () {
           window.Gastos.Tema.alternar();
           self._pintarTemaToggle();
-          self.render();
+          self.redibujar();
         });
         this._pintarTemaToggle();
         // Si el tema cambia por otro lado (Ajustes, o el sistema en modo
@@ -105,7 +105,13 @@
         // directo a la app, le pedimos que elija la contraseña nueva.
         if (evento === "PASSWORD_RECOVERY") { self._mostrarNuevaPassword(); return; }
         if (evento === "SIGNED_IN") self._trasLogin();
-        if (evento === "SIGNED_OUT") { self._sesionActiva = false; self._mostrarLogin(); }
+        if (evento === "SIGNED_OUT") {
+          self._sesionActiva = false;
+          self._appArrancada = false;
+          window.Gastos.Sincronizacion.detener();
+          self._pintarIndicadorSync(null);
+          self._mostrarLogin();
+        }
       });
       Nube.sesion().then(function (s) {
         if (s) self._trasLogin();
@@ -134,6 +140,7 @@
      * ---------------------------------------------------------------- */
     _arrancarApp: function () {
       document.body.classList.remove("sin-sesion");
+      this._appArrancada = true;
       this.irA("proyeccion");
     },
 
@@ -160,18 +167,41 @@
           '<div class="esqueleto esqueleto--fila" aria-hidden="true"></div>' +
         '</div>';
 
-      window.Gastos.Nube.cargar().then(function (r) {
-        if (r.datos && tieneContenido(r.datos)) {
-          // La nube manda: usamos sus datos.
-          self.estado = Almacenamiento.normalizar(r.datos);
-          Almacenamiento.guardar(self.estado);
-        } else {
-          // La nube está vacía: subimos lo que haya en este dispositivo.
-          window.Gastos.Nube.guardar(self.estado).catch(function () {});
+      var Sincronizacion = window.Gastos.Sincronizacion;
+
+      // Pedimos el id del usuario y arrancamos la sincronización con él.
+      window.Gastos.Nube.usuarioId().then(function (id) {
+        Sincronizacion.iniciar(id, {
+          // Le damos acceso al estado de la app...
+          obtenerEstado: function () { return self.estado; },
+          // ...a la forma de reemplazarlo cuando llegan datos de la nube...
+          reemplazarEstado: function (nuevo) { self.reemplazarEstado(nuevo, { desdeLaNube: true }); },
+          // ...a la pregunta para la primera vez en un dispositivo con datos...
+          preguntarUnir: function () {
+            return window.confirm(
+              "Este dispositivo tiene datos distintos a los de tu cuenta " +
+              "(cargados sin cuenta, o de antes de esta actualización).\n\n" +
+              "Aceptar: sumarlos a tu cuenta. No se pierde nada, pero puede quedar algún gasto " +
+              "repetido o volver a aparecer algo que borraste en otro dispositivo.\n\n" +
+              "Cancelar: usar solo los datos de tu cuenta (lo recomendable si ya venías usando " +
+              "la cuenta en este dispositivo)."
+            );
+          },
+          // ...y al indicador de la cabecera.
+          alCambiarSituacion: function (situacion) { self._pintarIndicadorSync(situacion); },
+        });
+        // Primera sincronización: trae lo de la nube (o sube lo de acá).
+        return Sincronizacion.sincronizar();
+      }).then(function () {
+        // Si hubo un problema, sincronizar() ya lo marcó en el indicador;
+        // igual mostramos la app con lo que haya en este dispositivo.
+        var s = Sincronizacion.situacionActual();
+        if (s === "sin-conexion" || s === "error") {
+          self.aviso("No se pudo sincronizar. Sigo con los datos de este dispositivo.", "peligro");
         }
         self._arrancarApp();
       }).catch(function (err) {
-        console.warn("No se pudo sincronizar; sigo con los datos locales:", err);
+        console.warn("No se pudo iniciar la sincronización:", err);
         self.aviso("No se pudo sincronizar. Sigo con los datos de este dispositivo.", "peligro");
         self._arrancarApp();
       });
@@ -412,9 +442,21 @@
      * ---------------------------------------------------------------- */
     cerrarSesion: function () {
       var self = this;
-      window.Gastos.Nube.salir().then(function () {
-        self._sesionActiva = false;
-        self._mostrarLogin();
+      var Sincronizacion = window.Gastos.Sincronizacion;
+      // Antes de salir, intentamos subir lo que haya quedado pendiente.
+      Sincronizacion.sincronizar().then(function () {
+        if (Sincronizacion.hayPendientes() &&
+            !window.confirm("Hay cambios que todavía no se subieron a la nube (¿sin internet?). " +
+              "Quedan guardados en este dispositivo y se suben la próxima vez que entres. ¿Cerrar sesión igual?")) {
+          return;
+        }
+        Sincronizacion.detener();
+        self._pintarIndicadorSync(null);
+        return window.Gastos.Nube.salir().then(function () {
+          self._sesionActiva = false;
+          self._appArrancada = false;
+          self._mostrarLogin();
+        });
       });
     },
 
@@ -441,15 +483,21 @@
     },
 
     /* ------------------------------------------------------------------
-     * render()
+     * redibujar()
      * Redibuja la pantalla activa SIN cambiar de pantalla. Se usa después
      * de modificar datos para reflejar el cambio.
      * ---------------------------------------------------------------- */
-    render: function () {
+    redibujar: function () {
       this._dibujar(false);
     },
 
-    // función interna compartida por irA() y render()
+    /* ------------------------------------------------------------------
+     * _dibujar(primeraCarga)
+     * Función interna que comparten irA() y redibujar(): vacía la columna
+     * central y le pide a la pantalla activa que se dibuje de nuevo.
+     *   primeraCarga: true si la pantalla recién se abre (cierra el modal
+     *                 y le avisa a la vista que arranque "de cero").
+     * ---------------------------------------------------------------- */
     _dibujar: function (primeraCarga) {
       if (primeraCarga) this.cerrarModal(); // al cambiar de pantalla, cerrar modal
       var vista = window.Gastos.Vistas[this.pantalla];
@@ -471,15 +519,112 @@
       if (!ok) {
         this.aviso("No se pudo guardar en este navegador", "peligro");
       }
-      // Si hay sesión en la nube, subimos el cambio (con un pequeño retardo,
-      // para juntar varios cambios seguidos en un solo envío).
+      // Si hay sesión en la nube, anotamos el cambio como pendiente: la
+      // sincronización lo sube enseguida, o cuando vuelva internet.
       if (this._modoNube && this._sesionActiva) {
-        var self = this;
-        window.Gastos.Nube.guardarPronto(this.estado, function (err) {
-          if (err) console.warn("No se pudo subir a la nube (se reintenta al próximo cambio):", err);
-        });
+        window.Gastos.Sincronizacion.marcarCambio();
       }
-      this.render();
+      this._redibujoDiferido = false; // este redibujado ya incluye lo que haya llegado
+      this.redibujar();
+    },
+
+    /* ------------------------------------------------------------------
+     * reemplazarEstado(nuevo, opciones)
+     * Cambia TODOS los datos de la app por `nuevo`, los guarda en este
+     * dispositivo y redibuja.
+     *
+     * Ojo: no reemplaza el OBJETO this.estado, sino su CONTENIDO. Las
+     * pantallas guardan una referencia a this.estado cuando se dibujan
+     * (por ejemplo, el formulario de Gastos); si cambiáramos el objeto,
+     * un formulario abierto seguiría escribiendo en el viejo y el gasto
+     * se perdería.
+     *
+     *   opciones.desdeLaNube: true si los datos llegaron de otro
+     *     dispositivo. En ese caso NO se marca como cambio pendiente (no
+     *     hay nada nuevo para subir) y, si la persona está escribiendo en
+     *     un formulario, no se redibuja hasta que guarde, para no borrarle
+     *     lo que está tipeando.
+     * ---------------------------------------------------------------- */
+    reemplazarEstado: function (nuevo, opciones) {
+      var desdeLaNube = !!(opciones && opciones.desdeLaNube);
+      var Fusion = window.Gastos.Fusion;
+
+      // Si llegó de la nube y es igual a lo que ya tenemos, no hay nada que hacer.
+      if (desdeLaNube && Fusion.iguales(this.estado, nuevo)) return;
+
+      var estado = this.estado;
+      // Borramos todas las claves del objeto actual...
+      Object.keys(estado).forEach(function (clave) { delete estado[clave]; });
+      // ...y copiamos las del nuevo (una copia, para no compartir objetos).
+      var copia = Fusion.clonar(nuevo);
+      Object.keys(copia).forEach(function (clave) { estado[clave] = copia[clave]; });
+
+      if (!desdeLaNube) {
+        // Cambio hecho por la persona (importar, borrar todo): se guarda,
+        // se marca como pendiente y se redibuja, como cualquier cambio.
+        this.guardar();
+        return;
+      }
+
+      // Llegó de la nube: solo se guarda en este dispositivo.
+      if (!Almacenamiento.guardar(estado)) this.aviso("No se pudo guardar en este navegador", "peligro");
+      if (!this._appArrancada) return; // todavía en la pantalla de carga: se dibuja al arrancar
+
+      if (this._estaEscribiendo()) {
+        // Hay un campo con el foco: esperamos a que termine.
+        this._redibujoDiferido = true;
+        this.aviso("Llegaron cambios de otro dispositivo");
+      } else {
+        this.redibujar();
+      }
+    },
+
+    /* ------------------------------------------------------------------
+     * _estaEscribiendo()
+     * ¿Tiene el foco un campo de texto, número o lista dentro de la
+     * pantalla? (para no redibujar justo mientras la persona escribe).
+     * ---------------------------------------------------------------- */
+    _estaEscribiendo: function () {
+      var activo = document.activeElement;
+      if (!activo || !this._contenedor.contains(activo)) return false;
+      return /^(INPUT|TEXTAREA|SELECT)$/.test(activo.tagName);
+    },
+
+    /* ------------------------------------------------------------------
+     * _pintarIndicadorSync(situacion)
+     * Actualiza el botón chiquito de la cabecera que dice si los datos
+     * están subidos. Con situacion = null lo esconde (modo local o sin
+     * sesión). Ver los valores posibles en sincronizacion.js.
+     * ---------------------------------------------------------------- */
+    _pintarIndicadorSync: function (situacion) {
+      var el = this._indicadorSync;
+      if (!el) return;
+      if (!situacion) { el.hidden = true; return; }
+
+      // Texto e ícono de cada situación.
+      var TEXTOS = {
+        "sincronizado": { texto: "Guardado", icono: "nubeOk" },
+        "pendiente": { texto: "Guardando…", icono: "nube" },
+        "sincronizando": { texto: "Guardando…", icono: "nube" },
+        "sin-conexion": { texto: "Sin conexión", icono: "nubeNo" },
+        "error": { texto: "No se pudo subir", icono: "nubeNo" },
+      };
+      var info = TEXTOS[situacion] || TEXTOS.pendiente;
+
+      el.hidden = false;
+      el.className = "sync-indicador sync-indicador--" + situacion;
+      el.innerHTML = window.Gastos.Iconos.svg(info.icono, 16) +
+        '<span class="sync-indicador__texto">' + info.texto + '</span>';
+      // El texto largo, para el tooltip y los lectores de pantalla.
+      var detalle = situacion === "sincronizado"
+        ? "Todo está guardado en la nube."
+        : situacion === "sin-conexion"
+          ? "Sin internet. Tus cambios quedan guardados acá y se suben solos al volver la conexión."
+          : situacion === "error"
+            ? "No se pudo subir a la nube. Tocá para reintentar."
+            : "Subiendo tus cambios a la nube…";
+      el.title = detalle;
+      el.setAttribute("aria-label", detalle);
     },
 
     // ¿En qué modo está la sincronización? Lo usa Ajustes para mostrar el estado.
@@ -523,6 +668,8 @@
      * Abre una ventana centrada por encima de todo. Se cierra con la X, con
      * un clic en el fondo oscuro o con la tecla Escape.
      *   htmlContenido: string de HTML (¡ya escapado por quien llama!)
+     * Devuelve el elemento del modal, para poder buscar adentro sus
+     * botones y campos y engancharles eventos.
      * ---------------------------------------------------------------- */
     modal: function (titulo, htmlContenido) {
       this.cerrarModal(); // por las dudas, cerramos cualquiera anterior
@@ -552,8 +699,13 @@
 
       document.body.appendChild(fondo);
       document.body.style.overflow = "hidden"; // que no scrollee el fondo
+      return fondo; // para que quien lo abre pueda engancharle eventos
     },
 
+    /* ------------------------------------------------------------------
+     * cerrarModal()
+     * Cierra el modal abierto (si hay) y deja de escuchar la tecla Escape.
+     * ---------------------------------------------------------------- */
     cerrarModal: function () {
       if (this._modalEsc) {
         document.removeEventListener("keydown", this._modalEsc);
@@ -574,19 +726,30 @@
      * ---------------------------------------------------------------- */
     formatearInputMonto: function (input) {
       var F = window.Gastos.Formato;
+      // Lo que hay escrito ahora, tal cual (por ejemplo "45000").
       var crudo = input.value;
+      // Dónde está el cursor (si el navegador no lo informa, al final).
       var caret = input.selectionStart == null ? crudo.length : input.selectionStart;
+      // Cuántos DÍGITOS hay antes del cursor. Contamos dígitos y no
+      // caracteres porque los puntos de miles se van a mover de lugar.
       var digitosAntes = crudo.slice(0, caret).replace(/\D/g, "").length;
 
+      // El texto con los puntos puestos ("45.000").
       var fmt = F.miles(crudo);
+      // Si ya estaba bien escrito, no tocamos nada (así el cursor no salta).
       if (fmt === crudo) return;
       input.value = fmt;
 
+      // Buscamos en el texto nuevo la posición que deja la MISMA cantidad
+      // de dígitos antes del cursor: avanzamos carácter por carácter
+      // contando dígitos hasta llegar a digitosAntes.
       var pos = 0, vistos = 0;
       while (pos < fmt.length && vistos < digitosAntes) {
         if (fmt.charAt(pos) >= "0" && fmt.charAt(pos) <= "9") vistos++;
         pos++;
       }
+      // Ponemos el cursor ahí (algunos navegadores no lo permiten en ciertos
+      // tipos de campo; en ese caso, no pasa nada grave).
       try { input.setSelectionRange(pos, pos); } catch (e) { /* algunos navegadores */ }
     },
   };

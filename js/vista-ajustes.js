@@ -6,8 +6,9 @@
  *   1) Tarjetas / medios de pago  -> crear, renombrar, borrar
  *   2) Categorías (gastos e ingresos)
  *   3) Sincronización             -> estado de la nube, cerrar sesión
- *   4) Datos                      -> exportar / importar respaldo, borrar todo
- *   5) Tema                       -> claro / automático / oscuro
+ *   4) Cotización del dólar       -> opcional, para ver totales en pesos
+ *   5) Datos                      -> exportar / importar respaldo, borrar todo
+ *   6) Tema                       -> claro / automático / oscuro
  *
  * Al borrar un medio o una categoría, también se limpia esa referencia de los
  * gastos que la usaban (para que no queden "colgados").
@@ -57,7 +58,8 @@
         ayuda: "Opcionales. Para distinguir sueldo, alquiler, freelance, etc.",
         placeholder: "Ej: Dividendos",
       }) +
-      bloqueDatos(estado) +
+      bloqueDolar(estado) +
+      bloqueDatos(estado, window.Gastos.App.infoSync().modo === "nube") +
       bloqueTema(temaActual) +
 
       '</div>';
@@ -78,8 +80,22 @@
     if (info.modo === "nube") {
       estadoTexto = "Conectado";
       estadoClase = " estado-sync--ok";
+      // Si quedaron cambios sin subir (por ejemplo, sin internet), lo
+      // decimos: ya no se pierden, pero conviene saberlo.
+      var pendientes = window.Gastos.Sincronizacion.hayPendientes();
+      if (pendientes) {
+        estadoTexto = "Cambios sin subir";
+        estadoClase = " estado-sync--atencion";
+      }
       cuerpo = '<p class="config-bloque__ayuda" id="sync-detalle">Sincronizando entre dispositivos…</p>' +
+        (pendientes
+          ? '<p class="config-bloque__ayuda">Hay cambios guardados en este dispositivo que todavía no ' +
+            'llegaron a la nube. Se suben solos cuando haya conexión.</p>'
+          : '') +
         '<div class="config-acciones">' +
+          (pendientes
+            ? '<button class="boton boton--secundario" id="sync-ahora" type="button">Subir ahora</button>'
+            : '') +
           '<button class="boton boton--secundario" id="sync-salir" type="button">Cerrar sesión</button>' +
         '</div>';
     } else if (info.modo === "local-elegido") {
@@ -205,17 +221,52 @@
   }
 
   /* ==================================================================
+   * BLOQUE: COTIZACIÓN DEL DÓLAR (opcional)
+   * Un campo para cargar cuántos pesos vale un dólar. Con eso, la
+   * Proyección muestra además un total unificado en pesos.
+   * ================================================================*/
+  function bloqueDolar(estado) {
+    var c = estado.cotizacion;
+    // Si ya hay una cargada: cuánto es y de cuándo.
+    var actual = c
+      ? '<p class="config-bloque__ayuda">Cargada: <strong class="monto">' + F.moneda(c.valor, "ARS") +
+          '</strong> por dólar' + (c.fecha ? ' (el ' + F.escapar(F.fechaCorta(c.fecha)) + ')' : '') + '.</p>'
+      : '';
+    return '' +
+    '<section class="config-bloque">' +
+      '<h2 class="config-bloque__titulo">Cotización del dólar</h2>' +
+      '<p class="config-bloque__ayuda">Opcional. Si la cargás, la Proyección suma tus dólares en pesos ' +
+        'para mostrarte un total. Usá el dólar con el que pagás (tarjeta, MEP…) y actualizalo cada tanto. ' +
+        'Los montos en dólares se siguen mostrando aparte.</p>' +
+      actual +
+      '<form class="campo-fila form-agregar" id="form-dolar" autocomplete="off">' +
+        '<div class="campo campo--sin-margen">' +
+          '<label class="campo__etiqueta" for="dolar-valor">Pesos por dólar</label>' +
+          '<input type="text" inputmode="decimal" id="dolar-valor" placeholder="Ej: 1.200" ' +
+            'value="' + (c ? F.escapar(F.numero(c.valor)) : '') + '" />' +
+        '</div>' +
+        '<button type="submit" class="boton boton--secundario">Guardar</button>' +
+        (c ? '<button type="button" class="boton boton--fantasma" id="dolar-quitar">Quitar</button>' : '') +
+      '</form>' +
+    '</section>';
+  }
+
+  /* ==================================================================
    * BLOQUE 3: DATOS (respaldo)
    * ================================================================*/
-  function bloqueDatos(estado) {
+  //   enLaNube: true si hay sesión iniciada (cambia el texto de ayuda).
+  function bloqueDatos(estado, enLaNube) {
     var g = estado.gastos.length, i = estado.ingresos.length;
     return '' +
     '<section class="config-bloque">' +
       '<h2 class="config-bloque__titulo">Tus datos</h2>' +
       '<p class="config-bloque__ayuda">' +
-        'Todo se guarda solo en este navegador (' + g + ' gasto' + (g === 1 ? '' : 's') +
-        ', ' + i + ' ingreso' + (i === 1 ? '' : 's') + '). ' +
-        'Descargá un respaldo cada tanto, sobre todo antes de limpiar el navegador o cambiar de compu.' +
+        'Tenés ' + g + ' gasto' + (g === 1 ? '' : 's') +
+        ' y ' + i + ' ingreso' + (i === 1 ? '' : 's') + ' cargados. ' +
+        (enLaNube
+          ? 'Se guardan en este dispositivo y en tu cuenta. Un respaldo nunca está de más.'
+          : 'Se guardan solo en este navegador: descargá un respaldo cada tanto, sobre todo antes de ' +
+            'limpiar el navegador o cambiar de compu.') +
       '</p>' +
       '<div class="config-acciones">' +
         '<button class="boton boton--secundario" id="datos-exportar" type="button">Exportar respaldo (.json)</button>' +
@@ -230,6 +281,7 @@
    * BLOQUE 4: TEMA
    * ================================================================*/
   function bloqueTema(actual) {
+    // op(valor, texto): un botón del segmentado, marcado si es el tema actual.
     function op(valor, texto) {
       var activo = valor === actual ? ' segmentado__opcion--activo' : '';
       return '<button type="button" class="segmentado__opcion' + activo + '" data-tema="' + valor + '">' + texto + '</button>';
@@ -266,7 +318,7 @@
 
     /* --- clics (delegación para todos los botones de la pantalla) --- */
     raiz.addEventListener("click", function (e) {
-      var boton = e.target.closest("[data-accion], [data-tema], #datos-exportar, #datos-importar, #datos-borrar, #sync-salir, #sync-activar, #sync-reintentar");
+      var boton = e.target.closest("[data-accion], [data-tema], #datos-exportar, #datos-importar, #datos-borrar, #sync-salir, #sync-activar, #sync-reintentar, #sync-ahora, #dolar-quitar");
       if (!boton) return;
 
       // --- sincronización ---
@@ -275,6 +327,11 @@
         return;
       }
       if (boton.id === "sync-reintentar") { window.location.reload(); return; }
+      if (boton.id === "sync-ahora") {
+        // Sincronizamos ya y redibujamos Ajustes para actualizar el aviso.
+        window.Gastos.Sincronizacion.sincronizar().then(function () { App.redibujar(); });
+        return;
+      }
       if (boton.id === "sync-activar") {
         // Aclaramos ANTES de recargar que esto no es un camino sin vuelta:
         // si tocaste esto por error, en la pantalla siguiente podés volver
@@ -290,7 +347,7 @@
       // --- tema ---
       if (boton.hasAttribute("data-tema")) {
         Tema.aplicar(boton.getAttribute("data-tema"));
-        App.render();
+        App.redibujar();
         return;
       }
 
@@ -298,6 +355,14 @@
       if (boton.id === "datos-exportar") { Almacenamiento.exportar(estado); return; }
       if (boton.id === "datos-importar") { contenedor.querySelector("#datos-archivo").click(); return; }
       if (boton.id === "datos-borrar") { borrarTodo(); return; }
+
+      // --- quitar la cotización del dólar ---
+      if (boton.id === "dolar-quitar") {
+        estado.cotizacion = null;
+        App.aviso("Cotización quitada");
+        App.guardar();
+        return;
+      }
 
       // --- acciones sobre medios / categorías ---
       var fila = boton.closest(".chip-item");
@@ -343,15 +408,32 @@
       });
     }
 
+    /* --- cotización del dólar: formato en vivo + guardar --- */
+    var inputDolar = contenedor.querySelector("#dolar-valor");
+    inputDolar.addEventListener("input", function () { App.formatearInputMonto(inputDolar); });
+    contenedor.querySelector("#form-dolar").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var valor = F.parsearMonto(inputDolar.value);
+      if (!isFinite(valor) || valor <= 0) { App.aviso("Poné cuántos pesos vale un dólar", "peligro"); return; }
+      // La fecha de hoy (hora local), para saber de cuándo es.
+      var hoy = new Date();
+      var fecha = hoy.getFullYear() + "-" + String(hoy.getMonth() + 1).padStart(2, "0") + "-" +
+        String(hoy.getDate()).padStart(2, "0");
+      estado.cotizacion = { valor: valor, fecha: fecha };
+      App.aviso("Cotización guardada", "ok");
+      App.guardar();
+    });
+
     /* --- importar respaldo (cuando se elige un archivo) --- */
     contenedor.querySelector("#datos-archivo").addEventListener("change", function (e) {
       var archivo = e.target.files && e.target.files[0];
       if (!archivo) return;
       Almacenamiento.importar(archivo).then(function (nuevoEstado) {
         if (!window.confirm("Esto reemplaza TODOS tus datos actuales por los del archivo. ¿Seguir?")) return;
-        App.estado = nuevoEstado;
+        // reemplazarEstado() cambia el contenido (no el objeto), guarda,
+        // marca el cambio para subirlo a la nube y redibuja.
         App.aviso("Respaldo importado", "ok");
-        App.guardar();
+        App.reemplazarEstado(nuevoEstado);
       }).catch(function (error) {
         App.aviso(error.message || "No se pudo importar", "peligro");
       });
@@ -380,6 +462,11 @@
     App.guardar();
   }
 
+  /* ------------------------------------------------------------------
+   * borrarMedio(id)
+   * Borra una tarjeta / medio de pago (previa confirmación) y deja sin
+   * medio a los gastos que la usaban, para que no queden "colgados".
+   * ---------------------------------------------------------------- */
   function borrarMedio(id) {
     var App = window.Gastos.App;
     var estado = App.estado;
@@ -393,6 +480,12 @@
     App.guardar();
   }
 
+  /* ------------------------------------------------------------------
+   * borrarCategoria(kind, id)
+   * Borra una categoría (previa confirmación) y deja sin categoría a los
+   * movimientos que la usaban.
+   *   kind: "gasto" (categorías de gastos) o "ingreso" (de ingresos)
+   * ---------------------------------------------------------------- */
   function borrarCategoria(kind, id) {
     var App = window.Gastos.App;
     var estado = App.estado;
@@ -410,14 +503,18 @@
     App.guardar();
   }
 
+  /* ------------------------------------------------------------------
+   * borrarTodo()
+   * Vuelve todo al estado inicial (pide confirmar dos veces). Con la nube
+   * activada, el borrado también se sincroniza a los otros dispositivos.
+   * ---------------------------------------------------------------- */
   function borrarTodo() {
     var App = window.Gastos.App;
     if (!window.confirm("Esto borra TODOS los gastos, ingresos, medios y categorías de este navegador. ¿Seguro?")) return;
     if (!window.confirm("Última confirmación: no se puede deshacer. ¿Borrar todo?")) return;
 
-    App.estado = Almacenamiento.estadoInicial();
     App.aviso("Todo borrado");
-    App.guardar();
+    App.reemplazarEstado(Almacenamiento.estadoInicial());
   }
 
   /* ================================================================*/

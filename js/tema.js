@@ -86,6 +86,8 @@
   // abierta, la seguimos en vivo. (addListener es el nombre viejo, para Safari
   // anteriores a la versión 14.)
   if (consultaOscuro) {
+    // alCambiarSistema(): se llama cuando el sistema cambia de claro a
+    // oscuro; si la persona eligió "Automático", repinta con el nuevo.
     var alCambiarSistema = function () { if (leer() === "auto") pintar("auto"); };
     if (consultaOscuro.addEventListener) consultaOscuro.addEventListener("change", alCambiarSistema);
     else if (consultaOscuro.addListener) consultaOscuro.addListener(alCambiarSistema);

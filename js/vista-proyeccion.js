@@ -9,6 +9,9 @@
  *      ingresos, la cifra grande es lo que pagás este mes. Es el ancla:
  *      dónde estás parado hoy.
  *
+ *   1b) "Este mes, por tarjeta" -> cuánto se paga con cada tarjeta este
+ *      mes (solo si algún consumo del mes tiene tarjeta asignada).
+ *
  *   2) "Lo que viene" -> una lista tranquila, un renglón por mes futuro:
  *      mes · total, y debajo el neto del mes con una mini barra que compara
  *      ese mes contra el más caro de la lista. Tocás un mes y se abre el
@@ -82,6 +85,7 @@
 
     // el "pico" y la deuda se calculan siempre sobre TODO, no sobre lo filtrado
     html += tarjetaEsteMes(estado, esteMes, futurosTodos);
+    html += bloquePorTarjeta(estado, esteMes.mes);
     html += bloqueDeuda(estado);
 
     if (futurosTodos.length > 0) {
@@ -126,10 +130,77 @@
     if (deuda.ARS > 0) partes.push('<span class="monto">' + F.moneda(deuda.ARS, "ARS") + '</span>');
     if (deuda.USD > 0) partes.push('<span class="monto">' + F.moneda(deuda.USD, "USD") + '</span>');
 
+    // Si hay deuda en las dos monedas y una cotización, el total en pesos.
+    var total = deuda.ARS > 0 && deuda.USD > 0 ? Nucleo.enPesos(deuda, estado) : null;
+    var totalHTML = total !== null
+      ? '<span class="proy-deuda__total">≈ <span class="monto">' + F.moneda(total, "ARS") + '</span> en total</span>'
+      : '';
+
     return '<div class="proy-deuda">' +
       '<span class="proy-deuda__etiqueta">Cuotas pendientes</span>' +
-      '<span class="proy-deuda__monto">' + partes.join(" · ") + '</span>' +
+      '<span class="proy-deuda__monto">' + partes.join(" · ") + totalHTML + '</span>' +
     '</div>';
+  }
+
+  /* ==================================================================
+   * BLOQUE "ESTE MES, POR TARJETA"
+   * Una fila por tarjeta con lo que se paga este mes. Si ningún consumo
+   * del mes tiene tarjeta, no se muestra (no aportaría nada).
+   * ================================================================*/
+  function bloquePorTarjeta(estado, mes) {
+    var grupos = Nucleo.totalesPorMedio(estado, mes);
+    // ¿Hay al menos un consumo con tarjeta? Si no, no mostramos el bloque.
+    var hayTarjetas = grupos.some(function (gr) { return gr.medio; });
+    if (!hayTarjetas) return "";
+
+    var filas = grupos.map(function (gr) {
+      // Nombre y color: los de la tarjeta, o "Sin tarjeta" en gris.
+      var nombre = gr.medio ? gr.medio.nombre : "Sin tarjeta";
+      var color = gr.medio ? F.colorSeguro(gr.medio.color, "var(--acento)") : "var(--texto-3)";
+      return '' +
+      '<div class="proy-tarjetas__fila">' +
+        '<span class="proy-tarjetas__color" aria-hidden="true" style="--cat:' + F.escapar(color) + '"></span>' +
+        '<span class="proy-tarjetas__nombre">' + F.escapar(nombre) + '</span>' +
+        '<span class="proy-tarjetas__cuenta">' + gr.items + (gr.items === 1 ? ' consumo' : ' consumos') + '</span>' +
+        '<span class="proy-tarjetas__monto monto">' + montosHTML(gr) + '</span>' +
+      '</div>';
+    }).join("");
+
+    return '' +
+    '<section class="proy-tarjetas" aria-labelledby="proy-tarjetas-titulo">' +
+      '<h2 class="proy-tarjetas__titulo" id="proy-tarjetas-titulo">Este mes, por tarjeta</h2>' +
+      filas +
+    '</section>';
+  }
+
+  /* ------------------------------------------------------------------
+   * montosHTML(totales)
+   * "$ 45.000", "US$ 20" o "$ 45.000 · US$ 20" según qué monedas tengan
+   * algo. Recibe un objeto con ARS y USD. Sin nada, devuelve "$ 0".
+   * ---------------------------------------------------------------- */
+  function montosHTML(totales) {
+    var partes = [];
+    if (totales.ARS > 0) partes.push(F.moneda(totales.ARS, "ARS"));
+    if (totales.USD > 0) partes.push(F.moneda(totales.USD, "USD"));
+    return partes.length ? partes.join(" · ") : F.moneda(0, "ARS");
+  }
+
+  /* ------------------------------------------------------------------
+   * resumenTarjetasHTML(estado, mes)
+   * Línea chica que va arriba del desglose de un mes:
+   *   "Por tarjeta: Visa $ 30.000 · Master $ 12.000 · Sin tarjeta $ 5.000"
+   * Solo si algún consumo de ese mes tiene tarjeta. (En el celular el
+   * nombre de la tarjeta de cada consumo no entra, así que esto ayuda.)
+   * ---------------------------------------------------------------- */
+  function resumenTarjetasHTML(estado, mes) {
+    var grupos = Nucleo.totalesPorMedio(estado, mes);
+    if (!grupos.some(function (gr) { return gr.medio; })) return "";
+    var partes = grupos.map(function (gr) {
+      return '<span class="proy-desglose__tarjeta">' +
+        F.escapar(gr.medio ? gr.medio.nombre : "Sin tarjeta") + ' ' +
+        '<span class="monto">' + montosHTML(gr) + '</span></span>';
+    });
+    return '<p class="proy-desglose__tarjetas">' + partes.join('<span aria-hidden="true"> · </span>') + '</p>';
   }
 
   // El selector de horizonte (6 meses / 1 año / 2 años / Todo).
@@ -241,6 +312,24 @@
       }
     }
 
+    // --- línea "todo en pesos" (si hay dólares este mes y una cotización) ---
+    var unificado = '';
+    var dolar = Nucleo.valorDolar(estado);
+    if (dolar && (bal.USD.ingresos > 0 || bal.USD.gastos > 0)) {
+      var aclaracion = '<span class="ahora__dolar">dólar a ' + F.moneda(dolar, "ARS") + '</span>';
+      if (hayIngresos) {
+        // neto en pesos + neto en dólares convertido
+        var netoTotal = Nucleo.enPesos({ ARS: bal.ARS.neto, USD: bal.USD.neto }, estado);
+        unificado = '<div class="ahora__unificado">Todo en pesos: ' +
+          (netoTotal < 0 ? 'te faltan ' : 'te quedan ') +
+          '<span class="monto">' + F.moneda(Math.abs(netoTotal), "ARS") + '</span> · ' + aclaracion + '</div>';
+      } else {
+        var gastosTotal = Nucleo.enPesos({ ARS: bal.ARS.gastos, USD: bal.USD.gastos }, estado);
+        unificado = '<div class="ahora__unificado">Todo en pesos: pagás ' +
+          '<span class="monto">' + F.moneda(gastosTotal, "ARS") + '</span> · ' + aclaracion + '</div>';
+      }
+    }
+
     return '' +
     '<article class="ahora">' +
       // "Este mes  [septiembre 2026]" (la píldora la capitaliza el CSS)
@@ -248,6 +337,7 @@
         '<span class="ahora__mes">' + F.escapar(F.nombreMes(fila.mes)) + '</span></div>' +
       cuerpo +
       usd +
+      unificado +
       '<div class="ahora__meta">' + meta + '</div>' +
       pico +
       toggle +
@@ -298,8 +388,11 @@
       : '';
 
     // 4) Dólares del mes (apunte chico, en su propia línea).
+    //    Si hay cotización, también cuánto es en pesos.
+    var enPesosUSD = fila.totales.USD > 0 ? Nucleo.enPesos({ ARS: 0, USD: fila.totales.USD }, estado) : null;
     var apunte = fila.totales.USD > 0
-      ? '<span class="proy-mes__apunte monto">' + F.moneda(fila.totales.USD, "USD") + ' en gastos</span>'
+      ? '<span class="proy-mes__apunte monto">' + F.moneda(fila.totales.USD, "USD") + ' en gastos' +
+          (enPesosUSD !== null ? ' (≈ ' + F.moneda(enPesosUSD, "ARS") + ')' : '') + '</span>'
       : '';
 
     // Nota: acá NO pasamos por F.escapar() porque ninguna de estas partes viene
@@ -336,7 +429,8 @@
     if (detalle.length === 0) return '<p class="proy-vacio">Sin pagos este mes.</p>';
 
     var muestra = isFinite(limite) ? detalle.slice(0, limite) : detalle;
-    var html = muestra.map(function (d) { return lineaHTML(d, mes); }).join("");
+    var html = resumenTarjetasHTML(estado, mes) +
+      muestra.map(function (d) { return lineaHTML(d, mes); }).join("");
 
     var ocultos = detalle.length - muestra.length;
     if (ocultos > 0) {
@@ -346,6 +440,22 @@
     return html;
   }
 
+  /* ------------------------------------------------------------------
+   * textoCuota(etiqueta)
+   * Arma el texto del chip a partir de Nucleo.etiquetaCuota():
+   *   "3/12"                   -> "cuota 3/12"
+   *   "3/12 + 2 adelantadas"   -> "cuota 3/12 + 2 adelantadas"
+   *   "+ 2 adelantadas"        -> "2 adelantadas" (ese mes no hay cuota normal)
+   * ---------------------------------------------------------------- */
+  function textoCuota(etiqueta) {
+    return etiqueta.charAt(0) === "+" ? etiqueta.slice(2) : "cuota " + etiqueta;
+  }
+
+  /* ------------------------------------------------------------------
+   * lineaHTML(d, mes)
+   * Una línea del desglose: nombre del consumo (+ tarjeta), el chip de la
+   * cuota o "fijo", y el monto. `d` es un elemento de Nucleo.detalleDeMes.
+   * ---------------------------------------------------------------- */
   function lineaHTML(d, mes) {
     var esUltimo = Nucleo.ultimoMesDe(d.gasto) === mes;
 
@@ -354,7 +464,7 @@
     var tagHTML = "";
     if (d.gasto.tipo === "cuotas") {
       tagHTML = '<span class="proy-linea__cuota' + (esUltimo ? ' proy-linea__cuota--fin' : '') + '">' +
-        F.escapar("cuota " + d.cuota) + (esUltimo ? ' · última' : '') + '</span>';
+        F.escapar(textoCuota(d.cuota)) + (esUltimo ? ' · última' : '') + '</span>';
     } else if (d.gasto.tipo === "fijo") {
       tagHTML = '<span class="proy-linea__fijo' + (esUltimo ? ' proy-linea__fijo--fin' : '') + '">' +
         (esUltimo ? "fijo · último" : "fijo") + '</span>';
@@ -388,7 +498,7 @@
       var opHorizonte = e.target.closest("[data-horizonte]");
       if (opHorizonte) {
         horizonte = opHorizonte.getAttribute("data-horizonte");
-        window.Gastos.App.render();
+        window.Gastos.App.redibujar();
         return;
       }
 
@@ -415,7 +525,7 @@
       if (abiertos[mes]) delete abiertos[mes];
       else abiertos[mes] = true;
 
-      window.Gastos.App.render();
+      window.Gastos.App.redibujar();
     });
   }
 
@@ -430,6 +540,7 @@
     return mes.slice(0, 4) === anioActual ? nombre.replace(" " + anioActual, "") : nombre;
   }
 
+  // "septiembre 2026" -> "Septiembre 2026" (primera letra en mayúscula).
   function capitalizar(texto) {
     return texto.charAt(0).toUpperCase() + texto.slice(1);
   }

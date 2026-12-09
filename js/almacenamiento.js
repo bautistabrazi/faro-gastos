@@ -26,7 +26,10 @@
   // Número de versión del formato de datos. Se guarda dentro del JSON.
   // v2: se agregaron los ingresos y sus categorías. Los respaldos v1 se abren
   //     igual (normalizar() les completa lo que falta).
-  var VERSION = 2;
+  // v3: campos opcionales nuevos: `adelantos` (gastos en cuotas), `cambios`
+  //     (fijos) y `cotizacion` (del dólar). Los respaldos v1 y v2 se abren
+  //     igual: simplemente no tienen esos campos.
+  var VERSION = 3;
 
   // Categorías de GASTOS con las que arranca la app la primera vez. Son
   // opcionales: la persona puede borrarlas o agregar las suyas desde Ajustes.
@@ -57,6 +60,7 @@
       }),
       gastos: [],
       ingresos: [],     // sueldos y otras entradas de plata (ver forma abajo)
+      cotizacion: null, // { valor, fecha } del dólar, opcional (ver normalizarCotizacion)
     };
   }
 
@@ -89,6 +93,7 @@
       categoriasIngreso: [],
       gastos: [],
       ingresos: [],
+      cotizacion: normalizarCotizacion(datos.cotizacion),
     };
 
     // --- Medios de pago ---
@@ -128,6 +133,21 @@
     }
 
     return salida;
+  }
+
+  /* ----------------------------------------------------------------------
+   * normalizarCotizacion(c)
+   * La cotización del dólar que cargó la persona (opcional):
+   *   { valor: 1200, fecha: "2026-12-09" }  -> cuántos pesos vale un dólar
+   *                                            y cuándo se cargó.
+   * Devuelve esa forma limpia, o null si no hay o no es válida.
+   * -------------------------------------------------------------------- */
+  function normalizarCotizacion(c) {
+    if (!c || typeof c !== "object") return null;
+    var valor = Number(c.valor);
+    if (!isFinite(valor) || valor <= 0) return null;
+    var fecha = typeof c.fecha === "string" && /^\d{4}-\d{2}-\d{2}$/.test(c.fecha) ? c.fecha : null;
+    return { valor: valor, fecha: fecha };
   }
 
   /* ----------------------------------------------------------------------
@@ -188,6 +208,9 @@
     if (tipo === "cuotas") {
       var cuotas = parseInt(g.cuotas, 10);
       limpio.cuotas = isFinite(cuotas) && cuotas >= 1 ? cuotas : 1;
+      // Adelantos (opcional): solo se guarda el campo si hay alguno válido.
+      var adelantos = normalizarAdelantos(g.adelantos, limpio.cuotas);
+      if (adelantos.length > 0) limpio.adelantos = adelantos;
     }
 
     if (tipo === "fijo") {
@@ -197,9 +220,64 @@
       } else {
         limpio.hasta = null;
       }
+      // Cambios de monto (opcional): solo se guarda el campo si hay alguno.
+      var cambiosGasto = normalizarCambios(g.cambios);
+      if (cambiosGasto.length > 0) limpio.cambios = cambiosGasto;
     }
 
     return limpio;
+  }
+
+  /* ----------------------------------------------------------------------
+   * normalizarAdelantos(lista, totalCuotas)
+   * Limpia la lista de adelantos de un gasto en cuotas: cada uno tiene que
+   * tener un mes "YYYY-MM" y una cantidad entera de 1 o más. Se ordenan por
+   * mes, y se descartan los que harían que se adelanten más cuotas que el
+   * total menos una (siempre queda al menos la primera cuota normal).
+   * Devuelve un array (vacío si no hay ninguno válido).
+   * -------------------------------------------------------------------- */
+  function normalizarAdelantos(lista, totalCuotas) {
+    if (!Array.isArray(lista)) return [];
+    var validos = lista
+      // nos quedamos con los que tienen la forma correcta
+      .filter(function (a) {
+        return a && typeof a.mes === "string" && /^\d{4}-\d{2}$/.test(a.mes) &&
+          parseInt(a.cantidad, 10) >= 1;
+      })
+      // y los dejamos limpios (solo esos dos campos)
+      .map(function (a) { return { mes: a.mes, cantidad: parseInt(a.cantidad, 10) }; })
+      .sort(function (a, b) { return a.mes < b.mes ? -1 : a.mes > b.mes ? 1 : 0; });
+
+    // Tope: entre todos no pueden pasar de totalCuotas - 1.
+    var salida = [];
+    var acumulado = 0;
+    validos.forEach(function (a) {
+      if (acumulado + a.cantidad <= totalCuotas - 1) {
+        salida.push(a);
+        acumulado += a.cantidad;
+      }
+    });
+    return salida;
+  }
+
+  /* ----------------------------------------------------------------------
+   * normalizarCambios(lista)
+   * Limpia los cambios de monto de un fijo: cada uno necesita un mes
+   * "desde" (YYYY-MM) y un monto mayor a 0. Si hay dos el mismo mes, queda
+   * el último. Devuelve un array ordenado por mes (vacío si no hay).
+   * -------------------------------------------------------------------- */
+  function normalizarCambios(lista) {
+    if (!Array.isArray(lista)) return [];
+    var porMes = {}; // "YYYY-MM" -> monto (así un mes repetido se pisa)
+    lista.forEach(function (c) {
+      if (!c || typeof c.desde !== "string" || !/^\d{4}-\d{2}$/.test(c.desde)) return;
+      var monto = Number(c.monto);
+      if (!isFinite(monto) || monto <= 0) return;
+      porMes[c.desde] = monto;
+    });
+    return Object.keys(porMes).sort().map(function (desde) {
+      return { desde: desde, monto: porMes[desde] };
+    });
   }
 
   /* ----------------------------------------------------------------------
@@ -246,6 +324,9 @@
       limpio.hasta = (typeof i.hasta === "string" && /^\d{4}-\d{2}$/.test(i.hasta))
         ? i.hasta
         : null;
+      // Cambios de monto (opcional): solo se guarda el campo si hay alguno.
+      var cambiosIngreso = normalizarCambios(i.cambios);
+      if (cambiosIngreso.length > 0) limpio.cambios = cambiosIngreso;
     }
 
     return limpio;
