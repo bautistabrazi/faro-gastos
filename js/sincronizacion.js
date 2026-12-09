@@ -244,8 +244,18 @@
       // este dispositivo, o antes se usó otra cuenta), no sabemos qué cambió.
       var conBase = !!meta.version && meta.usuario === usuario;
 
+      // ¿Los datos de este dispositivo son de OTRA cuenta? (se cerró sesión
+      // y entró otra persona). Esos datos nunca se suben ni se mezclan.
+      var deOtraCuenta = !!meta.usuario && meta.usuario !== usuario;
+
       // --- Caso 1: la cuenta todavía no tiene datos en la nube ---------
       if (!remoto.datos) {
+        if (deOtraCuenta) {
+          // Cuenta nueva en un dispositivo con datos de otra: arranca vacía.
+          var vacio = Almacenamiento.estadoInicial();
+          opciones.reemplazarEstado(vacio);
+          return subirYAnotar(vacio, null, intento);
+        }
         // Subimos lo de este dispositivo (creando la fila).
         return subirYAnotar(local, null, intento);
       }
@@ -256,7 +266,9 @@
       if (!conBase) {
         // Si acá no hay nada propio, o es igual a la nube, o la persona
         // prefiere quedarse con lo de la cuenta: adoptamos la nube.
-        if (!tieneContenido(local) ||
+        // (Los datos de otra cuenta nunca se ofrecen para sumar.)
+        if (deOtraCuenta ||
+            !tieneContenido(local) ||
             Fusion.iguales(local, remotoNormalizado) ||
             !opciones.preguntarUnir()) {
           adoptar(remotoNormalizado, remoto.actualizado);

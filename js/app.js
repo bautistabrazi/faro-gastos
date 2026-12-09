@@ -107,6 +107,7 @@
         if (evento === "SIGNED_IN") self._trasLogin();
         if (evento === "SIGNED_OUT") {
           self._sesionActiva = false;
+          self._appArrancada = false;
           window.Gastos.Sincronizacion.detener();
           self._pintarIndicadorSync(null);
           self._mostrarLogin();
@@ -178,9 +179,12 @@
           // ...a la pregunta para la primera vez en un dispositivo con datos...
           preguntarUnir: function () {
             return window.confirm(
-              "Este dispositivo tiene datos que no están en tu cuenta.\n\n" +
-              "Aceptar: sumarlos a tu cuenta (no se pierde nada; puede que algún gasto quede repetido).\n" +
-              "Cancelar: usar solo los datos de tu cuenta."
+              "Este dispositivo tiene datos distintos a los de tu cuenta " +
+              "(cargados sin cuenta, o de antes de esta actualización).\n\n" +
+              "Aceptar: sumarlos a tu cuenta. No se pierde nada, pero puede quedar algún gasto " +
+              "repetido o volver a aparecer algo que borraste en otro dispositivo.\n\n" +
+              "Cancelar: usar solo los datos de tu cuenta (lo recomendable si ya venías usando " +
+              "la cuenta en este dispositivo)."
             );
           },
           // ...y al indicador de la cabecera.
@@ -450,6 +454,7 @@
         self._pintarIndicadorSync(null);
         return window.Gastos.Nube.salir().then(function () {
           self._sesionActiva = false;
+          self._appArrancada = false;
           self._mostrarLogin();
         });
       });

@@ -153,3 +153,25 @@ test("al entrar con un dispositivo nuevo se adoptan los datos de la cuenta", asy
   nuevo.usar(); await Sinc.sincronizar();
   assert.deepEqual(idsDe(nuevo.estado), ["g_viejo"]);
 });
+
+test("los datos de otra cuenta en el mismo dispositivo no se suben ni se mezclan", async function () {
+  var nubeA = crearNube();
+  var disp = crearDispositivo(nubeA);
+  disp.usar();
+  disp.agregar("g_de_A", "Gasto de la cuenta A");
+  await Sinc.sincronizar();
+
+  // Cierra sesión A y entra la cuenta B (otra nube, vacía) en el mismo dispositivo.
+  var nubeB = crearNube();
+  Gastos.Nube = nubeB;
+  Sinc.detener();
+  Sinc.iniciar("usuario-2", {
+    obtenerEstado: function () { return disp.estado; },
+    reemplazarEstado: function (nuevo) { disp.estado = JSON.parse(JSON.stringify(nuevo)); },
+    preguntarUnir: function () { return true; }, // aunque diga que sí, no debe preguntarse
+    alCambiarSituacion: function () {},
+  });
+  await Sinc.sincronizar();
+  assert.deepEqual(idsDe(nubeB.fila.datos), []);
+  assert.deepEqual(idsDe(disp.estado), []);
+});
