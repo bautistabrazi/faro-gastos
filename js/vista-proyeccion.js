@@ -22,6 +22,9 @@
  *      desglose. Si el mes tiene muchos consumos, se muestra una preview y
  *      un botón para verlos todos en una ventana (modal).
  *
+ *   3) "Meses anteriores" -> los últimos 6 meses ya pasados, cada uno con lo
+ *      que se pagó dividido en comprometido y día a día.
+ *
  * La lista llega hasta el último mes con cuotas o gastos fijos con fin. Los
  * fijos indefinidos aparecen en todos los meses pero no estiran la lista.
  * ==========================================================================*/
@@ -117,10 +120,53 @@
       }
     }
 
+    html += bloqueHistorial(estado);
+
     html += '</div>';
     contenedor.innerHTML = html;
 
     enganchar(contenedor);
+  }
+
+  /* ==================================================================
+   * BLOQUE "MESES ANTERIORES"
+   * Un renglón por mes ya pasado: el total y, debajo, una barra partida
+   * en comprometido / día a día con los dos montos. No se muestra si
+   * todavía no hay meses anteriores con datos.
+   * ================================================================*/
+  function bloqueHistorial(estado) {
+    var meses = Nucleo.historial(estado, 6);
+    if (meses.length === 0) return "";
+
+    var filas = meses.map(function (m) {
+      var totalARS = m.total.ARS;
+      // Porcentaje de lo comprometido sobre el total en pesos (el resto es día a día).
+      var pctComp = totalARS > 0 ? Math.round(m.comprometido.ARS / totalARS * 100) : 0;
+      return '' +
+      '<div class="historial__fila">' +
+        '<div class="historial__cabeza">' +
+          '<span class="historial__mes">' + F.escapar(capitalizar(nombreMesRelativo(m.mes))) + '</span>' +
+          '<span class="historial__total monto">' + montosHTML(m.total) + '</span>' +
+        '</div>' +
+        (totalARS > 0
+          ? '<div class="division__barra" aria-hidden="true">' +
+              '<span class="division__parte division__parte--comprometido" style="--pct:' + pctComp + '"></span>' +
+              '<span class="division__parte division__parte--diario" style="--pct:' + (100 - pctComp) + '"></span>' +
+            '</div>'
+          : '') +
+        '<div class="historial__detalle">' +
+          '<span><span class="division__punto division__punto--comprometido" aria-hidden="true"></span>' +
+            'Comprometido <span class="monto">' + montosHTML(m.comprometido) + '</span></span>' +
+          '<span><span class="division__punto division__punto--diario" aria-hidden="true"></span>' +
+            'Día a día <span class="monto">' + montosHTML(m.diario) + '</span></span>' +
+        '</div>' +
+      '</div>';
+    }).join("");
+
+    return '' +
+    '<h2 class="proy-seccion proy-seccion--historial">Meses anteriores</h2>' +
+    '<p class="proy-nota-horizonte">Lo que pagaste cada mes: comprometido (fijos, cuotas y compras) y día a día.</p>' +
+    '<div class="proy-lista historial">' + filas + '</div>';
   }
 
   /* ==================================================================

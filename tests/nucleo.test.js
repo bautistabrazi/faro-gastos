@@ -306,3 +306,17 @@ test("normalizar acepta diarios sin descripción y descarta los inválidos", fun
   assert.deepEqual(r.diarios, [{ id: "d1", monto: 350, moneda: "ARS", categoriaId: null, descripcion: "", fecha: "2026-05-01" }]);
   assert.deepEqual(A.normalizar({}).diarios, []);
 });
+
+test("historial devuelve los meses pasados con su división, sin ir antes del primer dato", function () {
+  var hoy = N.mesActual();
+  var mesPasado = N.mesDesdeIndice(N.indiceMes(hoy) - 1);
+  var hace2 = N.mesDesdeIndice(N.indiceMes(hoy) - 2);
+  var e = estado({
+    gastos: [gasto({ tipo: "fijo", monto: 1000, fecha: hace2 + "-01", hasta: null })],
+    diarios: [diario({ monto: 300, fecha: mesPasado + "-15" })],
+  });
+  var h = N.historial(e, 6);
+  assert.deepEqual(h.map(function (m) { return m.mes; }), [mesPasado, hace2]); // no va más atrás
+  assert.deepEqual([h[0].comprometido.ARS, h[0].diario.ARS, h[0].total.ARS], [1000, 300, 1300]);
+  assert.deepEqual(N.historial(estado({}), 6), []);
+});

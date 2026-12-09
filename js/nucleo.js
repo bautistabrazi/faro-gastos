@@ -728,6 +728,38 @@
     return filas;
   }
 
+  /**
+   * historial(estado, cantidad)
+   * Los meses ANTERIORES al actual (del más reciente al más viejo), hasta
+   * `cantidad` meses, con lo que se pagó en cada uno dividido en
+   * comprometido y día a día. No va más atrás del primer mes con algún
+   * gasto cargado (así no aparecen meses vacíos de antes de usar la app).
+   *
+   * Devuelve un array de:
+   *   { mes, comprometido: { ARS, USD }, diario: { ARS, USD }, total: { ARS, USD } }
+   */
+  function historial(estado, cantidad) {
+    var actual = indiceMes(mesActual());
+
+    // El primer mes con algo cargado (gasto o diario).
+    var primero = Infinity;
+    var todos = ((estado && estado.gastos) || []).concat((estado && estado.diarios) || []);
+    for (var i = 0; i < todos.length; i++) {
+      var iMes = indiceMes(mesDe(todos[i].fecha));
+      if (!isNaN(iMes) && iMes < primero) primero = iMes;
+    }
+
+    // Desde el mes pasado hacia atrás, sin pasar del primero ni del tope.
+    var hastaAtras = Math.max(primero, actual - (cantidad || 6));
+    var salida = [];
+    for (var idx = actual - 1; idx >= hastaAtras; idx--) {
+      var mes = mesDesdeIndice(idx);
+      var div = divisionDeMes(estado, mes);
+      salida.push({ mes: mes, comprometido: div.comprometido, diario: div.diario, total: div.total });
+    }
+    return salida;
+  }
+
   /* ==========================================================================
    * 4. VISTA "GASTOS" (la lista de lo que cargaste)
    * ========================================================================*/
@@ -856,6 +888,7 @@
     diariosDeMes: diariosDeMes,
     totalesDiariosDeMes: totalesDiariosDeMes,
     divisionDeMes: divisionDeMes,
+    historial: historial,
     proyeccion: proyeccion,
     // ingresos
     detalleIngresosDeMes: detalleIngresosDeMes,
