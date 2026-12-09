@@ -721,19 +721,30 @@
      * ---------------------------------------------------------------- */
     formatearInputMonto: function (input) {
       var F = window.Gastos.Formato;
+      // Lo que hay escrito ahora, tal cual (por ejemplo "45000").
       var crudo = input.value;
+      // Dónde está el cursor (si el navegador no lo informa, al final).
       var caret = input.selectionStart == null ? crudo.length : input.selectionStart;
+      // Cuántos DÍGITOS hay antes del cursor. Contamos dígitos y no
+      // caracteres porque los puntos de miles se van a mover de lugar.
       var digitosAntes = crudo.slice(0, caret).replace(/\D/g, "").length;
 
+      // El texto con los puntos puestos ("45.000").
       var fmt = F.miles(crudo);
+      // Si ya estaba bien escrito, no tocamos nada (así el cursor no salta).
       if (fmt === crudo) return;
       input.value = fmt;
 
+      // Buscamos en el texto nuevo la posición que deja la MISMA cantidad
+      // de dígitos antes del cursor: avanzamos carácter por carácter
+      // contando dígitos hasta llegar a digitosAntes.
       var pos = 0, vistos = 0;
       while (pos < fmt.length && vistos < digitosAntes) {
         if (fmt.charAt(pos) >= "0" && fmt.charAt(pos) <= "9") vistos++;
         pos++;
       }
+      // Ponemos el cursor ahí (algunos navegadores no lo permiten en ciertos
+      // tipos de campo; en ese caso, no pasa nada grave).
       try { input.setSelectionRange(pos, pos); } catch (e) { /* algunos navegadores */ }
     },
   };

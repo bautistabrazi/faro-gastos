@@ -175,6 +175,12 @@
     '</section>';
   }
 
+  /* ------------------------------------------------------------------
+   * filaIngresoHTML(ing, estado)
+   * Una fila de la lista de ingresos: avatar con iniciales, descripción,
+   * resumen ("Fijo mensual — 1 dic 2026 · Sueldo"), monto en verde y los
+   * botones de acción.
+   * ---------------------------------------------------------------- */
   function filaIngresoHTML(ing, estado) {
     var categoria = Nucleo.buscarPorId(estado.categoriasIngreso, ing.categoriaId);
 

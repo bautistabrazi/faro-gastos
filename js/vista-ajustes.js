@@ -281,6 +281,7 @@
    * BLOQUE 4: TEMA
    * ================================================================*/
   function bloqueTema(actual) {
+    // op(valor, texto): un botón del segmentado, marcado si es el tema actual.
     function op(valor, texto) {
       var activo = valor === actual ? ' segmentado__opcion--activo' : '';
       return '<button type="button" class="segmentado__opcion' + activo + '" data-tema="' + valor + '">' + texto + '</button>';
@@ -461,6 +462,11 @@
     App.guardar();
   }
 
+  /* ------------------------------------------------------------------
+   * borrarMedio(id)
+   * Borra una tarjeta / medio de pago (previa confirmación) y deja sin
+   * medio a los gastos que la usaban, para que no queden "colgados".
+   * ---------------------------------------------------------------- */
   function borrarMedio(id) {
     var App = window.Gastos.App;
     var estado = App.estado;
@@ -474,6 +480,12 @@
     App.guardar();
   }
 
+  /* ------------------------------------------------------------------
+   * borrarCategoria(kind, id)
+   * Borra una categoría (previa confirmación) y deja sin categoría a los
+   * movimientos que la usaban.
+   *   kind: "gasto" (categorías de gastos) o "ingreso" (de ingresos)
+   * ---------------------------------------------------------------- */
   function borrarCategoria(kind, id) {
     var App = window.Gastos.App;
     var estado = App.estado;
@@ -491,6 +503,11 @@
     App.guardar();
   }
 
+  /* ------------------------------------------------------------------
+   * borrarTodo()
+   * Vuelve todo al estado inicial (pide confirmar dos veces). Con la nube
+   * activada, el borrado también se sincroniza a los otros dispositivos.
+   * ---------------------------------------------------------------- */
   function borrarTodo() {
     var App = window.Gastos.App;
     if (!window.confirm("Esto borra TODOS los gastos, ingresos, medios y categorías de este navegador. ¿Seguro?")) return;

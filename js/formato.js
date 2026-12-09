@@ -25,6 +25,12 @@
   // "ARS-0" (pesos, sin decimales) o "USD-2" (dólares, con dos decimales).
   var cacheMoneda = {};
 
+  /* ----------------------------------------------------------------------
+   * formateador(codigo, decimales)
+   * Devuelve el Intl.NumberFormat para esa moneda ("ARS" o "USD") y esa
+   * cantidad de decimales (0 o 2). Lo crea la primera vez y después lo
+   * reutiliza desde cacheMoneda.
+   * -------------------------------------------------------------------- */
   function formateador(codigo, decimales) {
     var clave = codigo + "-" + decimales;
     if (!cacheMoneda[clave]) {

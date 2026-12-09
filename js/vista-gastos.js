@@ -622,7 +622,16 @@
     aplicarVistaRegistro(contenedor);
   }
 
+  /* ------------------------------------------------------------------
+   * aplicarVistaRegistro(contenedor)
+   * Decide qué filas del registro se ven, según lo escrito en el buscador
+   * y si se tocó "Ver todos" (ver las reglas arriba). También actualiza el
+   * botón "Ver todos / Ver menos", el contador del título y el aviso de
+   * "nada coincide".
+   * ---------------------------------------------------------------- */
   function aplicarVistaRegistro(contenedor) {
+    // Lo buscado, sin espacios en las puntas y en minúscula (las filas
+    // guardan su texto buscable también en minúscula, en data-buscar).
     var termino = filtroTexto.trim().toLowerCase();
     var buscando = termino !== "";
     var filas = contenedor.querySelectorAll(".gasto-item");
@@ -631,6 +640,8 @@
     var mostradas = 0;   // cuántas quedan visibles
 
     for (var i = 0; i < filas.length; i++) {
+      // ¿Esta fila coincide? Sin búsqueda, todas coinciden; con búsqueda,
+      // si el término aparece en algún lugar de su texto buscable.
       var matchea = !buscando ||
         (filas[i].getAttribute("data-buscar") || "").indexOf(termino) !== -1;
       if (matchea) coinciden++;
@@ -772,11 +783,13 @@
     }
   }
 
+  // La moneda marcada en el formulario: "USD" o "ARS".
   function monedaElegida(contenedor) {
     var activo = contenedor.querySelector("#gasto-moneda .segmentado__opcion--activo");
     return activo && activo.getAttribute("data-moneda") === "USD" ? "USD" : "ARS";
   }
 
+  // Posición del elemento con ese id dentro de la lista, o -1.
   function indiceDe(lista, id) {
     for (var i = 0; i < lista.length; i++) if (lista[i].id === id) return i;
     return -1;
