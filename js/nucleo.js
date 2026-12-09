@@ -211,6 +211,46 @@
     return total;
   }
 
+  /**
+   * totalesPorMedio(estado, mes)
+   * Cuánto se paga ese mes con cada tarjeta / medio de pago, separado por
+   * moneda. Lo usa la Proyección para el resumen "Este mes por tarjeta".
+   *
+   * Devuelve un array ordenado de mayor a menor (por pesos) de:
+   *   { medio, ARS, USD, items }
+   *     medio: el objeto de la tarjeta, o null para los gastos sin tarjeta
+   *     items: cuántos consumos de ese medio caen ese mes
+   * El grupo "sin tarjeta" (medio null) va siempre al final.
+   */
+  function totalesPorMedio(estado, mes) {
+    var detalle = detalleDeMes(estado, mes);
+    var grupos = {};   // id del medio (o "" si no tiene) -> grupo
+    var orden = [];    // los grupos en el orden en que aparecieron
+
+    for (var i = 0; i < detalle.length; i++) {
+      var d = detalle[i];
+      // La clave del grupo: el id de la tarjeta, o "" para "sin tarjeta".
+      var clave = d.medio ? d.medio.id : "";
+      // Si es la primera vez que aparece este medio, creamos su grupo.
+      if (!grupos[clave]) {
+        grupos[clave] = { medio: d.medio, ARS: 0, USD: 0, items: 0 };
+        orden.push(grupos[clave]);
+      }
+      // Sumamos el consumo en su moneda y contamos uno más.
+      grupos[clave][d.moneda] += d.monto;
+      grupos[clave].items++;
+    }
+
+    // Ordenamos: primero las tarjetas de mayor a menor (en pesos; si
+    // empatan, en dólares) y al final "sin tarjeta".
+    orden.sort(function (a, b) {
+      if (!a.medio !== !b.medio) return a.medio ? -1 : 1;
+      if (b.ARS !== a.ARS) return b.ARS - a.ARS;
+      return b.USD - a.USD;
+    });
+    return orden;
+  }
+
   /* ==========================================================================
    * 3b. INGRESOS
    * Un ingreso solo puede ser "unico" o "fijo", así que impactoEnMes() (que ya
@@ -504,6 +544,7 @@
     // agregados
     detalleDeMes: detalleDeMes,
     totalesDeMes: totalesDeMes,
+    totalesPorMedio: totalesPorMedio,
     proyeccion: proyeccion,
     // ingresos
     detalleIngresosDeMes: detalleIngresosDeMes,

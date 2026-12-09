@@ -728,6 +728,55 @@
   text-align: right;
 }
 
+/* "Este mes, por tarjeta": una tarjeta con una fila por medio de pago */
+.proy-tarjetas {
+  padding: var(--esp-3) var(--esp-4);
+  margin-bottom: var(--esp-4);
+  background: var(--superficie);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-lg);
+  box-shadow: var(--sombra-sm);
+}
+.proy-tarjetas__titulo {
+  font-size: var(--txt-sm);
+  font-weight: 500;
+  color: var(--texto-2);
+  margin-bottom: var(--esp-2);
+}
+.proy-tarjetas__fila {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  padding: var(--esp-2) 0;
+}
+.proy-tarjetas__fila + .proy-tarjetas__fila { border-top: 1px solid var(--borde); }
+.proy-tarjetas__color {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--cat, var(--acento));
+}
+.proy-tarjetas__nombre {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.proy-tarjetas__cuenta { font-size: var(--txt-xs); color: var(--texto-3); white-space: nowrap; }
+.proy-tarjetas__monto { font-weight: 600; text-align: right; white-space: nowrap; }
+
+/* la línea "Por tarjeta" arriba del desglose de un mes */
+.proy-desglose__tarjetas {
+  font-size: var(--txt-xs);
+  color: var(--texto-2);
+  margin-bottom: var(--esp-2);
+  line-height: 1.6;
+}
+.proy-desglose__tarjeta { white-space: nowrap; }
+
 .proy-nota-horizonte {
   font-size: var(--txt-sm);
   color: var(--texto-3);
@@ -1379,4 +1428,10 @@
   /* modal con menos margen interno */
   .modal__cabeza { padding-left: var(--esp-5); }
   .modal__cuerpo { padding-left: var(--esp-5); padding-right: var(--esp-5); }
+}
+
+/* "Este mes, por tarjeta" en pantallas chicas: sin la cantidad de consumos,
+   para que el nombre y el monto entren en una línea. */
+@media (max-width: 380px) {
+  .proy-tarjetas__cuenta { display: none; }
 }

@@ -134,3 +134,26 @@ test("la proyección arranca en el mes actual y llega a la última cuota", funct
   assert.equal(filas.length, 12);
   assert.equal(filas[11].terminan, 1);
 });
+
+/* ======================== Resumen por tarjeta ======================== */
+
+test("totalesPorMedio agrupa por tarjeta y deja 'sin tarjeta' al final", function () {
+  var visa = { id: "m_visa", nombre: "Visa", color: "#00f" };
+  var master = { id: "m_master", nombre: "Master", color: "#f00" };
+  var e = estado({
+    medios: [visa, master],
+    gastos: [
+      gasto({ id: "1", monto: 100, medioId: "m_visa", fecha: "2026-05-01" }),
+      gasto({ id: "2", monto: 300, medioId: "m_master", fecha: "2026-05-01" }),
+      gasto({ id: "3", monto: 50, medioId: "m_visa", moneda: "USD", fecha: "2026-05-01" }),
+      gasto({ id: "4", monto: 999, medioId: null, fecha: "2026-05-01" }),
+      gasto({ id: "5", monto: 777, medioId: "m_visa", fecha: "2026-06-01" }), // otro mes
+    ],
+  });
+  var grupos = N.totalesPorMedio(e, "2026-05");
+  assert.equal(grupos.length, 3);
+  assert.equal(grupos[0].medio.nombre, "Master");
+  assert.deepEqual([grupos[1].ARS, grupos[1].USD, grupos[1].items], [100, 50, 2]);
+  assert.equal(grupos[2].medio, null);
+  assert.equal(grupos[2].ARS, 999);
+});
