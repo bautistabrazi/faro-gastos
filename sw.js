@@ -50,6 +50,7 @@ var PRECARGA = [
   "./js/tema.js?v=17",
   "./js/nube.js?v=17",
   "./js/sincronizacion.js?v=17",
+  "./js/dialogos.js?v=17",
   "./js/vista-gastos.js?v=17",
   "./js/vista-ingresos.js?v=17",
   "./js/vista-proyeccion.js?v=17",

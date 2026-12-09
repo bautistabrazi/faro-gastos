@@ -43,6 +43,8 @@
     ingreso: '<circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4"/><path d="M12 16V8"/>',
     // tendencia: Proyección
     tendencia: '<path d="M22 7 13.5 15.5 8.5 10.5 2 17"/><path d="M16 7h6v6"/>',
+    // adelantar: dos flechas hacia adelante (adelantar cuotas)
+    adelantar: '<path d="m13 19 9-7-9-7z"/><path d="m2 19 9-7-9-7z"/>',
     // nubes: indicador de sincronización (subiendo / todo subido / sin conexión)
     nube: '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
     nubeOk: '<path d="m17 15-5.5 5.5L9 18"/><path d="M5 17.743A7 7 0 1 1 15.71 10h1.79a4.5 4.5 0 0 1 1.5 8.742"/>',

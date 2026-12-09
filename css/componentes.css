@@ -728,6 +728,32 @@
   text-align: right;
 }
 
+/* Contenido de las ventanas de dialogos.js (adelantar cuotas, etc.) */
+.dialogo { display: flex; flex-direction: column; gap: var(--esp-4); }
+.dialogo__texto { color: var(--texto-2); line-height: 1.5; }
+.dialogo__texto strong { color: var(--texto); }
+.dialogo__texto--suave { color: var(--texto-3); font-size: var(--txt-sm); }
+.dialogo__form .campo { margin-bottom: var(--esp-2); }
+.dialogo__resultado {
+  font-size: var(--txt-sm);
+  color: var(--texto);
+  background: var(--superficie-2);
+  border-radius: var(--radio-md);
+  padding: var(--esp-2) var(--esp-3);
+  margin-bottom: var(--esp-3);
+}
+.dialogo__resultado:empty { display: none; }
+.dialogo__subtitulo { font-size: var(--txt-sm); font-weight: 600; color: var(--texto-2); }
+.dialogo__lista { display: flex; flex-direction: column; }
+.dialogo__fila {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-3);
+  padding: var(--esp-2) 0;
+}
+.dialogo__fila + .dialogo__fila { border-top: 1px solid var(--borde); }
+
 /* "Este mes, por tarjeta": una tarjeta con una fila por medio de pago */
 .proy-tarjetas {
   padding: var(--esp-3) var(--esp-4);

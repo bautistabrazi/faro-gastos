@@ -157,3 +157,51 @@ test("totalesPorMedio agrupa por tarjeta y deja 'sin tarjeta' al final", functio
   assert.equal(grupos[2].medio, null);
   assert.equal(grupos[2].ARS, 999);
 });
+
+/* ======================== Adelantar / cancelar cuotas ======================== */
+
+test("adelantar cuotas: se pagan juntas ese mes y el plan termina antes", function () {
+  // 6 cuotas desde enero. En marzo se adelantan 2 (las de mayo y junio).
+  var g = gasto({ tipo: "cuotas", cuotas: 6, fecha: "2026-01-10" });
+  var conAdelanto = N.adelantarCuotas(g, "2026-03", 2);
+  assert.ok(conAdelanto);
+  assert.equal(g.adelantos, undefined); // el original no se toca
+
+  assert.equal(N.impactoEnMes(conAdelanto, "2026-03"), 3000); // cuota 3 + 2 adelantadas
+  assert.equal(N.impactoEnMes(conAdelanto, "2026-04"), 1000); // cuota 4
+  assert.equal(N.impactoEnMes(conAdelanto, "2026-05"), 0);    // ya adelantada
+  assert.equal(N.ultimoMesDe(conAdelanto), "2026-04");
+  assert.equal(N.etiquetaCuota(conAdelanto, "2026-03"), "3/6 + 2 adelantadas");
+
+  // En total se sigue pagando lo mismo: 6 cuotas.
+  var total = 0;
+  for (var i = 0; i < 8; i++) total += N.impactoEnMes(conAdelanto, N.mesDesdeIndice(N.indiceMes("2026-01") + i));
+  assert.equal(total, 6000);
+});
+
+test("progresoCuotas cuenta los adelantos y no deja adelantar de más", function () {
+  var g = gasto({ tipo: "cuotas", cuotas: 6, fecha: "2026-01-10" });
+  // En marzo quedan para adelantar las de abril a junio: 3.
+  assert.equal(N.progresoCuotas(g, "2026-03").adelantables, 3);
+  assert.equal(N.adelantarCuotas(g, "2026-03", 4), null);
+
+  // Cancelar el saldo en marzo = adelantar las 3.
+  var cancelado = N.adelantarCuotas(g, "2026-03", 3);
+  var enMarzo = N.progresoCuotas(cancelado, "2026-03");
+  assert.equal(enMarzo.restantes, 4);     // la de marzo + 3 adelantadas, se pagan este mes
+  assert.equal(enMarzo.adelantables, 0);
+  var enAbril = N.progresoCuotas(cancelado, "2026-04");
+  assert.equal(enAbril.restantes, 0);     // ya no se debe nada
+  assert.equal(enAbril.pagadas, 6);
+});
+
+test("normalizar descarta adelantos inválidos o que superan el total", function () {
+  var A = Gastos.Almacenamiento;
+  var limpio = A.normalizarGasto(gasto({
+    tipo: "cuotas", cuotas: 4,
+    adelantos: [{ mes: "2026-02", cantidad: 2 }, { mes: "basura", cantidad: 1 }, { mes: "2026-03", cantidad: 5 }],
+  }));
+  assert.deepEqual(limpio.adelantos, [{ mes: "2026-02", cantidad: 2 }]);
+  // Sin adelantos válidos, el campo directamente no se guarda.
+  assert.equal(A.normalizarGasto(gasto({ tipo: "cuotas", cuotas: 3, adelantos: [] })).adelantos, undefined);
+});

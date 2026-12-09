@@ -23,6 +23,8 @@
  *     fecha:       "2026-08-15",     // fecha de compra / primer mes que impacta
  *     cuotas:      12,               // solo si tipo === "cuotas"
  *     hasta:       "2027-06",        // solo si tipo === "fijo" (opcional, YYYY-MM)
+ *     adelantos:   [ { mes: "2026-10", cantidad: 3 } ],
+ *                                     // solo tipo "cuotas", opcional (ver abajo)
  *     medioId:     "m_visa" | null,  // tarjeta / medio de pago (opcional)
  *     categoriaId: "c_calzado" | null
  *   }
@@ -33,6 +35,12 @@
  *               el mes de `fecha`. (Es "12 cuotas de $45.000", no el total.)
  *   - "fijo":   se paga ESE monto todos los meses, desde el mes de `fecha`, hasta
  *               `hasta` inclusive. Si no hay `hasta`, es indefinido.
+ *
+ * ADELANTOS (solo en cuotas): "en octubre adelanté 3 cuotas" se guarda como
+ * { mes: "2026-10", cantidad: 3 }. Las cuotas adelantadas son siempre las
+ * ÚLTIMAS del plan: en octubre se paga la cuota normal de ese mes MÁS las 3
+ * adelantadas, y el plan termina 3 meses antes. Cancelar el saldo es
+ * adelantar todas las que quedan.
  * ==========================================================================*/
 
 (function () {
@@ -105,11 +113,15 @@
     }
 
     if (gasto.tipo === "cuotas") {
+      // Las cuotas que se pagan en su mes normal: todas menos las adelantadas.
+      var regulares = cuotasRegulares(gasto);
       // Número de cuota que cae en este mes: 1 en el mes de compra, 2 al
-      // siguiente, etc. Impacta mientras no pasemos la última.
-      var totalCuotas = parseInt(gasto.cuotas, 10) || 1;
+      // siguiente, etc.
       var numeroCuota = iMes - iInicio + 1;
-      return numeroCuota <= totalCuotas ? monto : 0;
+      // La cuota normal del mes (si todavía no se pasó de las regulares)...
+      var normal = numeroCuota <= regulares ? monto : 0;
+      // ...más las cuotas que se hayan adelantado justo en este mes.
+      return normal + adelantadasEnMes(gasto, mes) * monto;
     }
 
     if (gasto.tipo === "fijo") {
@@ -136,8 +148,57 @@
     if (isNaN(iMes) || isNaN(iInicio)) return "";
     var numeroCuota = iMes - iInicio + 1;
     var total = parseInt(gasto.cuotas, 10) || 1;
-    if (numeroCuota < 1 || numeroCuota > total) return "";
-    return numeroCuota + "/" + total;
+    var adelantadas = adelantadasEnMes(gasto, mes);
+
+    // Parte 1: la cuota normal de este mes ("3/12"), si la hay.
+    var partes = [];
+    if (numeroCuota >= 1 && numeroCuota <= cuotasRegulares(gasto)) {
+      partes.push(numeroCuota + "/" + total);
+    }
+    // Parte 2: las adelantadas de este mes ("+ 4 adelantadas"), si las hay.
+    if (adelantadas > 0) {
+      partes.push("+ " + adelantadas + (adelantadas === 1 ? " adelantada" : " adelantadas"));
+    }
+    return partes.join(" ");
+  }
+
+  /**
+   * totalAdelantadas(gasto)
+   * Cuántas cuotas se adelantaron en total, sumando todos los adelantos.
+   * 0 si no es en cuotas o no tiene adelantos.
+   */
+  function totalAdelantadas(gasto) {
+    if (!gasto || gasto.tipo !== "cuotas" || !Array.isArray(gasto.adelantos)) return 0;
+    var suma = 0;
+    for (var i = 0; i < gasto.adelantos.length; i++) {
+      suma += parseInt(gasto.adelantos[i].cantidad, 10) || 0;
+    }
+    return suma;
+  }
+
+  /**
+   * adelantadasEnMes(gasto, mes)
+   * Cuántas cuotas se adelantaron justo en ese mes (0 si ninguna).
+   */
+  function adelantadasEnMes(gasto, mes) {
+    if (!gasto || gasto.tipo !== "cuotas" || !Array.isArray(gasto.adelantos)) return 0;
+    var suma = 0;
+    for (var i = 0; i < gasto.adelantos.length; i++) {
+      if (mesDe(gasto.adelantos[i].mes) === mesDe(mes)) {
+        suma += parseInt(gasto.adelantos[i].cantidad, 10) || 0;
+      }
+    }
+    return suma;
+  }
+
+  /**
+   * cuotasRegulares(gasto)
+   * Cuántas cuotas se pagan en su mes normal: el total menos las adelantadas
+   * (nunca menos que 0).
+   */
+  function cuotasRegulares(gasto) {
+    var total = parseInt(gasto.cuotas, 10) || 1;
+    return Math.max(0, total - totalAdelantadas(gasto));
   }
 
   /**
@@ -151,8 +212,15 @@
 
     if (gasto.tipo === "unico") return mesDesdeIndice(iInicio);
     if (gasto.tipo === "cuotas") {
-      var total = parseInt(gasto.cuotas, 10) || 1;
-      return mesDesdeIndice(iInicio + total - 1);
+      // El último mes es el más tardío entre la última cuota regular y el
+      // último adelanto (normalmente es la cuota regular).
+      var regulares = cuotasRegulares(gasto);
+      var ultimo = regulares > 0 ? iInicio + regulares - 1 : iInicio;
+      (gasto.adelantos || []).forEach(function (a) {
+        var iAdelanto = indiceMes(a.mes);
+        if (!isNaN(iAdelanto) && iAdelanto > ultimo) ultimo = iAdelanto;
+      });
+      return mesDesdeIndice(ultimo);
     }
     if (gasto.tipo === "fijo") {
       if (gasto.hasta && !isNaN(indiceMes(gasto.hasta))) return mesDe(gasto.hasta);
@@ -356,20 +424,69 @@
     var iInicio = indiceMes(mesDe(gasto.fecha));
     var total = parseInt(gasto.cuotas, 10) || 1;
     var monto = Number(gasto.monto) || 0;
+    var regulares = cuotasRegulares(gasto);
 
-    var pagadas = Math.max(0, Math.min(total, iRef - iInicio));
+    // Cuotas regulares ya pagadas: las de los meses anteriores al de
+    // referencia (sin pasarse de las regulares ni bajar de 0).
+    var regularesPagadas = Math.max(0, Math.min(regulares, iRef - iInicio));
+
+    // Cuotas adelantadas ya pagadas: las de adelantos en meses anteriores.
+    // (Un adelanto de ESTE mes todavía se está pagando: cuenta como pendiente,
+    // igual que la cuota normal de este mes.)
+    var adelantadasPagadas = 0;
+    (gasto.adelantos || []).forEach(function (a) {
+      if (indiceMes(a.mes) < iRef) adelantadasPagadas += parseInt(a.cantidad, 10) || 0;
+    });
+
+    var pagadas = Math.min(total, regularesPagadas + adelantadasPagadas);
     var restantes = total - pagadas;
+
+    // Cuántas se pueden adelantar hoy: las regulares que caen DESPUÉS de este
+    // mes (la de este mes ya se paga este mes de todos modos).
+    var regularesHastaEsteMes = Math.max(0, Math.min(regulares, iRef - iInicio + 1));
+    var adelantables = regulares - regularesHastaEsteMes;
 
     return {
       total: total,
       pagadas: pagadas,
       restantes: restantes,
+      adelantadas: totalAdelantadas(gasto),
+      adelantables: adelantables,
       montoCuota: monto,
       montoPagado: monto * pagadas,
       montoRestante: monto * restantes,
       proxima: Math.min(total, pagadas + 1),
       moneda: gasto.moneda === "USD" ? "USD" : "ARS",
     };
+  }
+
+  /**
+   * adelantarCuotas(gasto, mes, cantidad)
+   * Devuelve una COPIA del gasto con `cantidad` cuotas adelantadas en `mes`
+   * (no modifica el original). Si ya había un adelanto ese mes, se suman.
+   * Devuelve null si no se puede (no es en cuotas, cantidad inválida, o se
+   * quieren adelantar más cuotas de las que quedan después de ese mes).
+   */
+  function adelantarCuotas(gasto, mes, cantidad) {
+    var p = progresoCuotas(gasto, mes);
+    cantidad = parseInt(cantidad, 10);
+    if (!p || !(cantidad >= 1) || cantidad > p.adelantables) return null;
+
+    // Copia del gasto y de su lista de adelantos.
+    var copia = JSON.parse(JSON.stringify(gasto));
+    copia.adelantos = copia.adelantos || [];
+
+    // ¿Ya hay un adelanto en ese mes? Lo sumamos ahí; si no, agregamos uno.
+    var existente = null;
+    for (var i = 0; i < copia.adelantos.length; i++) {
+      if (copia.adelantos[i].mes === mesDe(mes)) existente = copia.adelantos[i];
+    }
+    if (existente) existente.cantidad += cantidad;
+    else copia.adelantos.push({ mes: mesDe(mes), cantidad: cantidad });
+
+    // Ordenados por mes, para que se lean en orden.
+    copia.adelantos.sort(function (a, b) { return a.mes < b.mes ? -1 : 1; });
+    return copia;
   }
 
   /**
@@ -483,8 +600,12 @@
     }
     if (gasto.tipo === "cuotas") {
       var total = (Number(gasto.monto) || 0) * (parseInt(gasto.cuotas, 10) || 1);
-      return gasto.cuotas + " cuotas de " + F.moneda(gasto.monto, gasto.moneda) +
+      var texto = gasto.cuotas + " cuotas de " + F.moneda(gasto.monto, gasto.moneda) +
         "  ·  total " + F.moneda(total, gasto.moneda);
+      // Si se adelantaron cuotas, lo agregamos ("· 3 adelantadas").
+      var adelantadas = totalAdelantadas(gasto);
+      if (adelantadas > 0) texto += "  ·  " + adelantadas + (adelantadas === 1 ? " adelantada" : " adelantadas");
+      return texto;
     }
     if (gasto.tipo === "fijo") {
       return gasto.hasta
@@ -555,6 +676,9 @@
     hayIngresos: hayIngresos,
     // cuotas
     progresoCuotas: progresoCuotas,
+    totalAdelantadas: totalAdelantadas,
+    adelantadasEnMes: adelantadasEnMes,
+    adelantarCuotas: adelantarCuotas,
     deudaEnCuotas: deudaEnCuotas,
     // lista de gastos
     gastosOrdenados: gastosOrdenados,

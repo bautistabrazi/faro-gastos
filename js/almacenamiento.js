@@ -188,6 +188,9 @@
     if (tipo === "cuotas") {
       var cuotas = parseInt(g.cuotas, 10);
       limpio.cuotas = isFinite(cuotas) && cuotas >= 1 ? cuotas : 1;
+      // Adelantos (opcional): solo se guarda el campo si hay alguno válido.
+      var adelantos = normalizarAdelantos(g.adelantos, limpio.cuotas);
+      if (adelantos.length > 0) limpio.adelantos = adelantos;
     }
 
     if (tipo === "fijo") {
@@ -200,6 +203,38 @@
     }
 
     return limpio;
+  }
+
+  /* ----------------------------------------------------------------------
+   * normalizarAdelantos(lista, totalCuotas)
+   * Limpia la lista de adelantos de un gasto en cuotas: cada uno tiene que
+   * tener un mes "YYYY-MM" y una cantidad entera de 1 o más. Se ordenan por
+   * mes, y se descartan los que harían que se adelanten más cuotas que el
+   * total menos una (siempre queda al menos la primera cuota normal).
+   * Devuelve un array (vacío si no hay ninguno válido).
+   * -------------------------------------------------------------------- */
+  function normalizarAdelantos(lista, totalCuotas) {
+    if (!Array.isArray(lista)) return [];
+    var validos = lista
+      // nos quedamos con los que tienen la forma correcta
+      .filter(function (a) {
+        return a && typeof a.mes === "string" && /^\d{4}-\d{2}$/.test(a.mes) &&
+          parseInt(a.cantidad, 10) >= 1;
+      })
+      // y los dejamos limpios (solo esos dos campos)
+      .map(function (a) { return { mes: a.mes, cantidad: parseInt(a.cantidad, 10) }; })
+      .sort(function (a, b) { return a.mes < b.mes ? -1 : a.mes > b.mes ? 1 : 0; });
+
+    // Tope: entre todos no pueden pasar de totalCuotas - 1.
+    var salida = [];
+    var acumulado = 0;
+    validos.forEach(function (a) {
+      if (acumulado + a.cantidad <= totalCuotas - 1) {
+        salida.push(a);
+        acumulado += a.cantidad;
+      }
+    });
+    return salida;
   }
 
   /* ----------------------------------------------------------------------

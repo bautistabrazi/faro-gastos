@@ -8,7 +8,8 @@
  *      moneda, tarjeta, categoría) está plegado detrás de "Más opciones".
  *
  *   2) La lista (abajo): todos los gastos cargados, del más nuevo al más viejo,
- *      con botones Editar y Borrar en cada uno.
+ *      con botones Editar y Borrar en cada uno (y "Adelantar cuotas" en los
+ *      gastos en cuotas, que abre una ventana de dialogos.js).
  *
  * El mismo formulario sirve para AGREGAR y para EDITAR. Cuando se está
  * editando, la variable `editandoId` guarda el id del gasto en cuestión.
@@ -283,12 +284,28 @@
       '<div class="gasto-item__monto monto">' + F.moneda(g.monto, g.moneda) + '</div>' +
       // botones solo-ícono: el aria-label dice qué hacen y sobre qué gasto
       '<div class="gasto-item__acciones">' +
+        botonAdelantar(g) +
         '<button class="boton-icono" data-accion="editar" type="button" ' +
           'aria-label="Editar ' + F.escapar(g.descripcion) + '" title="Editar">' + I.svg("lapiz", 18) + '</button>' +
         '<button class="boton-icono boton-icono--peligro" data-accion="borrar" type="button" ' +
           'aria-label="Borrar ' + F.escapar(g.descripcion) + '" title="Borrar">' + I.svg("papelera", 18) + '</button>' +
       '</div>' +
     '</div>';
+  }
+
+  /* ------------------------------------------------------------------
+   * botonAdelantar(g)
+   * El botón "Adelantar cuotas" de una fila. Solo para gastos en cuotas a
+   * los que les quedan cuotas o que tienen adelantos (para poder
+   * deshacerlos). Para el resto devuelve "".
+   * ---------------------------------------------------------------- */
+  function botonAdelantar(g) {
+    if (g.tipo !== "cuotas") return "";
+    var p = Nucleo.progresoCuotas(g);
+    if (p.restantes === 0 && !p.adelantadas) return "";
+    return '<button class="boton-icono" data-accion="adelantar" type="button" ' +
+      'aria-label="Adelantar cuotas de ' + F.escapar(g.descripcion) + '" title="Adelantar o cancelar cuotas">' +
+      I.svg("adelantar", 18) + '</button>';
   }
 
   /* ==================================================================
@@ -466,7 +483,13 @@
     if (editandoId) {
       // Reemplazamos el gasto existente (conservando su posición).
       var i = indiceDe(estado.gastos, editandoId);
-      if (i !== -1) estado.gastos[i] = gasto;
+      if (i !== -1) {
+        // Los adelantos no están en el formulario: los conservamos del
+        // gasto viejo (si sigue siendo en cuotas).
+        var viejo = estado.gastos[i];
+        if (gasto.tipo === "cuotas" && viejo.adelantos) gasto.adelantos = viejo.adelantos;
+        estado.gastos[i] = gasto;
+      }
       editandoId = null;
       App.aviso("Gasto actualizado", "ok");
     } else {
@@ -492,6 +515,11 @@
       var fila = boton.closest(".gasto-item");
       var id = fila.getAttribute("data-id");
       var accion = boton.getAttribute("data-accion");
+
+      if (accion === "adelantar") {
+        window.Gastos.Dialogos.adelantarCuotas(id);
+        return;
+      }
 
       if (accion === "editar") {
         editandoId = id;

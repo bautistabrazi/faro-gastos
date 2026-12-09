@@ -413,6 +413,17 @@
   }
 
   /* ------------------------------------------------------------------
+   * textoCuota(etiqueta)
+   * Arma el texto del chip a partir de Nucleo.etiquetaCuota():
+   *   "3/12"                   -> "cuota 3/12"
+   *   "3/12 + 2 adelantadas"   -> "cuota 3/12 + 2 adelantadas"
+   *   "+ 2 adelantadas"        -> "2 adelantadas" (ese mes no hay cuota normal)
+   * ---------------------------------------------------------------- */
+  function textoCuota(etiqueta) {
+    return etiqueta.charAt(0) === "+" ? etiqueta.slice(2) : "cuota " + etiqueta;
+  }
+
+  /* ------------------------------------------------------------------
    * lineaHTML(d, mes)
    * Una línea del desglose: nombre del consumo (+ tarjeta), el chip de la
    * cuota o "fijo", y el monto. `d` es un elemento de Nucleo.detalleDeMes.
@@ -425,7 +436,7 @@
     var tagHTML = "";
     if (d.gasto.tipo === "cuotas") {
       tagHTML = '<span class="proy-linea__cuota' + (esUltimo ? ' proy-linea__cuota--fin' : '') + '">' +
-        F.escapar("cuota " + d.cuota) + (esUltimo ? ' · última' : '') + '</span>';
+        F.escapar(textoCuota(d.cuota)) + (esUltimo ? ' · última' : '') + '</span>';
     } else if (d.gasto.tipo === "fijo") {
       tagHTML = '<span class="proy-linea__fijo' + (esUltimo ? ' proy-linea__fijo--fin' : '') + '">' +
         (esUltimo ? "fijo · último" : "fijo") + '</span>';
