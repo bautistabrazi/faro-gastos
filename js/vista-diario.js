@@ -84,7 +84,7 @@
    * ================================================================*/
   function plantillaAlta(estado) {
     return '' +
-    '<form class="tarjeta alta" id="form-diario" autocomplete="off">' +
+    '<form class="tarjeta alta" id="form-diario" autocomplete="off" novalidate>' +
       '<h2 class="alta__titulo" id="diario-titulo">Agregar gasto diario</h2>' +
 
       // --- monto primero (es lo único obligatorio) + descripción opcional ---
@@ -112,7 +112,8 @@
         '<div class="campo-fila">' +
           '<div class="campo">' +
             '<label class="campo__etiqueta" for="diario-fecha">Fecha</label>' +
-            '<input type="date" id="diario-fecha" value="' + hoyISO() + '" />' +
+            '<input type="date" id="diario-fecha" value="' + hoyISO() + '" ' +
+              'min="' + F.FECHA_MINIMA + '" max="' + F.FECHA_MAXIMA + '" />' +
           '</div>' +
           '<div class="campo">' +
             '<span class="campo__etiqueta">Moneda</span>' +
@@ -214,9 +215,11 @@
    * ---------------------------------------------------------------- */
   function resumenMesHTML(estado, totales, esActual) {
     // Promedio por día: en el mes actual se divide por los días que van;
-    // en otros meses, por los días que tiene el mes.
+    // en otros meses, por los días que tiene el mes. Los dólares cuentan
+    // convertidos si hay cotización cargada.
     var dias = esActual ? new Date().getDate() : diasDelMes(mesVista);
-    var promedio = dias > 0 ? totales.ARS / dias : 0;
+    var enPesos = Nucleo.pesosParaComparar(totales, estado);
+    var promedio = dias > 0 ? enPesos / dias : 0;
 
     var linea2 = [];
     if (esActual) {
@@ -225,7 +228,7 @@
       hoy.forEach(function (d) { totalHoy[d.moneda] += d.monto; });
       linea2.push('Hoy <span class="monto">' + montosHTML(totalHoy) + '</span>');
     }
-    if (totales.ARS > 0) linea2.push('Promedio por día <span class="monto">' + F.moneda(Math.round(promedio), "ARS") + '</span>');
+    if (enPesos > 0) linea2.push('Promedio por día <span class="monto">' + F.moneda(Math.round(promedio), "ARS") + '</span>');
 
     return '' +
     '<div class="diario-resumen">' +
@@ -354,9 +357,21 @@
     var estado = App.estado;
 
     var monto = F.parsearMonto(contenedor.querySelector("#diario-monto").value);
-    if (!isFinite(monto) || monto <= 0) {
-      App.aviso("Poné un monto", "peligro");
+    var problema = F.problemaConMonto(monto);
+    if (problema) {
+      App.aviso(isFinite(monto) ? problema : "Poné un monto", "peligro");
       contenedor.querySelector("#diario-monto").focus();
+      return;
+    }
+
+    // Fecha vacía = hoy. Si escribieron una fecha imposible (año de 5
+    // cifras, 31 de febrero), avisamos en vez de guardarla.
+    var fecha = F.fechaDelCampo(contenedor.querySelector("#diario-fecha"), !!editandoId) || hoyISO();
+    if (!F.fechaValida(fecha)) {
+      App.aviso("La fecha no es válida", "peligro");
+      avanzadoAbierto = true;
+      aplicarAvanzado(contenedor);
+      contenedor.querySelector("#diario-fecha").focus();
       return;
     }
 
@@ -367,7 +382,7 @@
       moneda: activoMoneda && activoMoneda.getAttribute("data-moneda") === "USD" ? "USD" : "ARS",
       categoriaId: categoriaElegida,
       descripcion: contenedor.querySelector("#diario-descripcion").value.trim(),
-      fecha: contenedor.querySelector("#diario-fecha").value || hoyISO(),
+      fecha: fecha,
     };
 
     if (editandoId) {
@@ -517,7 +532,7 @@
 
   // La fecha de hoy como "YYYY-MM-DD".
   function hoyISO() {
-    return aISO(new Date());
+    return F.hoyISO();
   }
 
   // "diciembre 2026" -> "Diciembre 2026".

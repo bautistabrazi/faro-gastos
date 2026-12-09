@@ -102,10 +102,24 @@
    *   "sincronizando" -> subiendo / bajando en este momento
    *   "sin-conexion"  -> no hay internet (los cambios quedan guardados acá)
    *   "error"         -> la nube respondió con un error
+   *   "desactualizada"-> la nube tiene datos de una versión más nueva de la
+   *                      app: no se sube nada hasta recargar (ver esMasNuevo)
    * ---------------------------------------------------------------- */
   function ponerSituacion(nueva) {
     situacion = nueva;
     if (opciones && opciones.alCambiarSituacion) opciones.alCambiarSituacion(nueva);
+  }
+
+  /* ------------------------------------------------------------------
+   * esMasNuevo(datos)
+   * ¿Estos datos los guardó una versión de la app más nueva que esta?
+   * Si es así, esta versión no los entiende del todo (por ejemplo, la que
+   * no conocía los gastos diarios los habría borrado), así que no hay que
+   * adoptarlos ni subir nada encima: hay que recargar para actualizarse.
+   * ---------------------------------------------------------------- */
+  function esMasNuevo(datos) {
+    var version = datos && Number(datos.version);
+    return isFinite(version) && version > window.Gastos.Almacenamiento.VERSION;
   }
 
   /* ------------------------------------------------------------------
@@ -198,7 +212,9 @@
     ponerSituacion("sincronizando");
 
     enCurso = ciclo(0)
-      .then(function () {
+      .then(function (resultado) {
+        // La app quedó vieja respecto de la nube: no se tocó nada.
+        if (resultado === "desactualizada") { ponerSituacion("desactualizada"); return; }
         // Terminó bien. Si durante la subida hubo cambios nuevos, quedan
         // pendientes y se vuelve a sincronizar enseguida (ver abajo).
         ponerSituacion(hayPendientes() ? "pendiente" : "sincronizado");
@@ -240,6 +256,11 @@
       // nube), por si la persona cambió algo mientras esperábamos.
       var meta = leerMeta();
       var local = opciones.obtenerEstado();
+
+      // Si la nube (o lo de este dispositivo) es de una versión más nueva de
+      // la app, no hacemos nada: ni adoptar ni subir. Así una versión vieja
+      // que quedó en caché nunca borra datos que no entiende.
+      if (esMasNuevo(remoto.datos) || esMasNuevo(local)) return "desactualizada";
 
       // ¿Tenemos una base válida para ESTA cuenta? Si no (primera vez en
       // este dispositivo, o antes se usó otra cuenta), no sabemos qué cambió.

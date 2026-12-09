@@ -182,6 +182,74 @@
     },
 
     /* ----------------------------------------------------------------------
+     * MONTO_MAXIMO
+     * El monto más grande que se acepta al cargar algo: diez mil millones
+     * (10.000.000.000). Más que eso es casi seguro un
+     * error de tipeo o un número pegado por accidente, y además rompería el
+     * diseño (una cifra gigante ensancha la pantalla del celular).
+     * -------------------------------------------------------------------- */
+    MONTO_MAXIMO: 10000000000,
+
+    /* ----------------------------------------------------------------------
+     * problemaConMonto(monto)
+     * Revisa un monto ya parseado (con parsearMonto). Devuelve null si está
+     * bien, o el texto del aviso para mostrar si no:
+     *   NaN, 0 o negativo  -> "El monto no es válido"
+     *   más que el máximo  -> "El monto es demasiado grande"
+     * -------------------------------------------------------------------- */
+    problemaConMonto: function (monto) {
+      if (!isFinite(monto) || monto <= 0) return "El monto no es válido";
+      if (monto > this.MONTO_MAXIMO) return "El monto es demasiado grande";
+      return null;
+    },
+
+    /* ----------------------------------------------------------------------
+     * fechaValida(iso)
+     * ¿Es una fecha "YYYY-MM-DD" real y razonable (años 2000 a 2099)?
+     * El selector de fecha del navegador deja escribir años de 5 cifras
+     * ("20266-01-01"); esas fechas no se pueden guardar, así que hay que
+     * frenarlas al cargar en vez de perder el gasto en silencio después.
+     * -------------------------------------------------------------------- */
+    fechaValida: function (iso) {
+      if (typeof iso !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false;
+      var anio = parseInt(iso.slice(0, 4), 10);
+      var mes = parseInt(iso.slice(5, 7), 10);
+      var dia = parseInt(iso.slice(8, 10), 10);
+      if (anio < 2000 || anio > 2099 || mes < 1 || mes > 12 || dia < 1) return false;
+      // El día 0 del mes siguiente es el último día de este mes.
+      return dia <= new Date(anio, mes, 0).getDate();
+    },
+
+    /* ----------------------------------------------------------------------
+     * hoyISO()
+     * La fecha de hoy como "YYYY-MM-DD", en hora local (no UTC: a la noche
+     * en Argentina, UTC ya es "mañana").
+     * -------------------------------------------------------------------- */
+    hoyISO: function () {
+      var d = new Date();
+      return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" +
+        String(d.getDate()).padStart(2, "0");
+    },
+
+    /* ----------------------------------------------------------------------
+     * fechaDelCampo(input, editando)
+     * Lee un <input type="date"> que arranca con la fecha de hoy. Si la
+     * persona NO lo tocó (sigue con el valor con que se dibujó) y no se está
+     * editando algo existente, devuelve el hoy de AHORA: así, si la app
+     * quedó abierta desde ayer, lo que se carga después de medianoche no
+     * queda con la fecha de ayer. Si lo tocó, devuelve lo que eligió.
+     *   input.defaultValue es el valor del atributo value="" del HTML.
+     * -------------------------------------------------------------------- */
+    fechaDelCampo: function (input, editando) {
+      if (!editando && input.value === input.defaultValue) return this.hoyISO();
+      return input.value;
+    },
+
+    // Límites para los <input type="date"> (el navegador no deja elegir fuera).
+    FECHA_MINIMA: "2000-01-01",
+    FECHA_MAXIMA: "2099-12-31",
+
+    /* ----------------------------------------------------------------------
      * miles(texto)
      * Toma lo que la persona va escribiendo en el campo de monto y lo devuelve
      * con los puntos de miles puestos, en vivo:

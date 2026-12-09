@@ -861,6 +861,58 @@
     return dolar === null ? null : ars + usd * dolar;
   }
 
+  /**
+   * pesosParaComparar(montos, estado)
+   * Un solo número en pesos para comparar o sacar porcentajes: si hay
+   * cotización, los dólares se suman convertidos; si no, se dejan afuera
+   * (no hay forma de compararlos). A diferencia de enPesos(), nunca
+   * devuelve null.
+   */
+  function pesosParaComparar(montos, estado) {
+    var ars = Number(montos && montos.ARS) || 0;
+    var usd = Number(montos && montos.USD) || 0;
+    var dolar = valorDolar(estado);
+    return dolar === null ? ars : ars + usd * dolar;
+  }
+
+  /**
+   * primerMesDiario(estado)
+   * El primer mes ("YYYY-MM") con algún gasto diario, o null si no hay
+   * ninguno. Marca desde cuándo la persona anota el día a día.
+   */
+  function primerMesDiario(estado) {
+    var primero = null;
+    ((estado && estado.diarios) || []).forEach(function (d) {
+      var mes = mesDe(d.fecha);
+      if (primero === null || mes < primero) primero = mes;
+    });
+    return primero;
+  }
+
+  /**
+   * promedioDiarioMensual(estado, cantidad)
+   * Cuánto se va por mes, en promedio, en el día a día. Usa los últimos
+   * `cantidad` meses COMPLETOS (el actual no, porque está a medias), pero
+   * solo desde que se empezó a anotar (los meses de antes no son $ 0: son
+   * "no anotado"). Los dólares cuentan si hay cotización.
+   * Devuelve { promedio, meses } o null si todavía no hay ningún mes
+   * completo con datos.
+   */
+  function promedioDiarioMensual(estado, cantidad) {
+    var primero = primerMesDiario(estado);
+    if (primero === null) return null;
+
+    var actual = indiceMes(mesActual());
+    // Desde el mes pasado hacia atrás, sin pasar del primero anotado.
+    var desde = Math.max(indiceMes(primero), actual - (cantidad || 3));
+    var suma = 0, meses = 0;
+    for (var idx = actual - 1; idx >= desde; idx--) {
+      suma += pesosParaComparar(totalesDiariosDeMes(estado, mesDesdeIndice(idx)), estado);
+      meses++;
+    }
+    return meses > 0 ? { promedio: suma / meses, meses: meses } : null;
+  }
+
   // ¿Hay al menos un ingreso cargado? Sirve para mostrar/ocultar el bloque
   // "Te queda" en la tarjeta de la Proyección.
   function hayIngresos(estado) {
@@ -889,6 +941,9 @@
     totalesDiariosDeMes: totalesDiariosDeMes,
     divisionDeMes: divisionDeMes,
     historial: historial,
+    primerMesDiario: primerMesDiario,
+    promedioDiarioMensual: promedioDiarioMensual,
+    pesosParaComparar: pesosParaComparar,
     proyeccion: proyeccion,
     // ingresos
     detalleIngresosDeMes: detalleIngresosDeMes,

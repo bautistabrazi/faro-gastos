@@ -320,3 +320,50 @@ test("historial devuelve los meses pasados con su división, sin ir antes del pr
   assert.deepEqual([h[0].comprometido.ARS, h[0].diario.ARS, h[0].total.ARS], [1000, 300, 1300]);
   assert.deepEqual(N.historial(estado({}), 6), []);
 });
+
+test("normalizar conserva las listas que no conoce (de una versión futura)", function () {
+  var A = Gastos.Almacenamiento;
+  var r = A.normalizar({ version: A.VERSION + 1, gastos: [], algoNuevo: [{ id: "n1", x: 1 }] });
+  assert.deepEqual(r.algoNuevo, [{ id: "n1", x: 1 }]);
+  assert.equal(r.version, A.VERSION + 1); // recuerda que vino de una versión más nueva
+  assert.equal(A.normalizar({ version: 1 }).version, A.VERSION);
+});
+
+test("fechaValida rechaza años de 5 cifras y días que no existen", function () {
+  var F = Gastos.Formato;
+  assert.equal(F.fechaValida("2026-12-09"), true);
+  assert.equal(F.fechaValida("2028-02-29"), true);   // bisiesto
+  assert.equal(F.fechaValida("2026-02-29"), false);
+  assert.equal(F.fechaValida("20266-01-01"), false);
+  assert.equal(F.fechaValida("1999-12-31"), false);
+  assert.equal(F.fechaValida(""), false);
+});
+
+test("problemaConMonto frena montos inválidos y gigantes", function () {
+  var F = Gastos.Formato;
+  assert.equal(F.problemaConMonto(3500), null);
+  assert.equal(F.problemaConMonto(NaN), "El monto no es válido");
+  assert.equal(F.problemaConMonto(-5), "El monto no es válido");
+  assert.equal(F.problemaConMonto(F.MONTO_MAXIMO + 1), "El monto es demasiado grande");
+});
+
+test("promedioDiarioMensual usa meses completos desde que se empezó a anotar", function () {
+  var hoy = N.mesActual();
+  var mes = function (n) { return N.mesDesdeIndice(N.indiceMes(hoy) - n); };
+  var e = estado({
+    diarios: [
+      diario({ id: "a", monto: 300, fecha: mes(2) + "-05" }),   // primer mes anotado
+      diario({ id: "b", monto: 100, fecha: mes(1) + "-05" }),
+      diario({ id: "c", monto: 9999, fecha: hoy + "-01" }),     // el actual no cuenta
+    ],
+  });
+  assert.deepEqual(N.promedioDiarioMensual(e, 3), { promedio: 200, meses: 2 });
+  assert.equal(N.primerMesDiario(e), mes(2));
+  // Solo el mes actual: todavía no hay promedio.
+  assert.equal(N.promedioDiarioMensual(estado({ diarios: [diario({ fecha: hoy + "-01" })] }), 3), null);
+});
+
+test("pesosParaComparar suma los dólares solo si hay cotización", function () {
+  assert.equal(N.pesosParaComparar({ ARS: 100, USD: 2 }, estado({})), 100);
+  assert.equal(N.pesosParaComparar({ ARS: 100, USD: 2 }, estado({ cotizacion: { valor: 1000, fecha: "2026-12-01" } })), 2100);
+});

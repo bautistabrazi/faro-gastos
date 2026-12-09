@@ -121,7 +121,8 @@
 .sync-indicador:hover { background: var(--superficie-2); color: var(--texto-2); }
 /* con problemas se destaca, para que se note */
 .sync-indicador--sin-conexion,
-.sync-indicador--error {
+.sync-indicador--error,
+.sync-indicador--desactualizada {
   color: var(--atencion);
   background: var(--atencion-tenue);
 }

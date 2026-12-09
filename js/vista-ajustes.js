@@ -256,12 +256,13 @@
    * ================================================================*/
   //   enLaNube: true si hay sesión iniciada (cambia el texto de ayuda).
   function bloqueDatos(estado, enLaNube) {
-    var g = estado.gastos.length, i = estado.ingresos.length;
+    var g = estado.gastos.length, d = estado.diarios.length, i = estado.ingresos.length;
     return '' +
     '<section class="config-bloque">' +
       '<h2 class="config-bloque__titulo">Tus datos</h2>' +
       '<p class="config-bloque__ayuda">' +
         'Tenés ' + g + ' gasto' + (g === 1 ? '' : 's') +
+        ', ' + d + ' gasto' + (d === 1 ? '' : 's') + ' diario' + (d === 1 ? '' : 's') +
         ' y ' + i + ' ingreso' + (i === 1 ? '' : 's') + ' cargados. ' +
         (enLaNube
           ? 'Se guardan en este dispositivo y en tu cuenta. Un respaldo nunca está de más.'
@@ -512,7 +513,7 @@
    * ---------------------------------------------------------------- */
   function borrarTodo() {
     var App = window.Gastos.App;
-    if (!window.confirm("Esto borra TODOS los gastos, ingresos, medios y categorías de este navegador. ¿Seguro?")) return;
+    if (!window.confirm("Esto borra TODOS los gastos, gastos diarios, ingresos, medios y categorías de este navegador. ¿Seguro?")) return;
     if (!window.confirm("Última confirmación: no se puede deshacer. ¿Borrar todo?")) return;
 
     App.aviso("Todo borrado");

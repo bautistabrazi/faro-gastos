@@ -175,3 +175,21 @@ test("los datos de otra cuenta en el mismo dispositivo no se suben ni se mezclan
   assert.deepEqual(idsDe(nubeB.fila.datos), []);
   assert.deepEqual(idsDe(disp.estado), []);
 });
+
+test("si la nube es de una versión más nueva de la app, no se adopta ni se pisa", async function () {
+  var nube = crearNube();
+  var futuro = Almacenamiento.estadoInicial();
+  futuro.version = Almacenamiento.VERSION + 1;
+  futuro.listaDelFuturo = [{ id: "x1" }];
+  nube.fila = { datos: futuro, actualizado: "v-futuro" };
+
+  var disp = crearDispositivo(nube);
+  disp.usar();
+  disp.agregar("g_local", "Cargado en la versión vieja");
+  await Sinc.sincronizar();
+
+  assert.equal(Sinc.situacionActual(), "desactualizada");
+  assert.equal(nube.fila.actualizado, "v-futuro");          // no se subió nada
+  assert.deepEqual(nube.fila.datos.listaDelFuturo, [{ id: "x1" }]);
+  assert.deepEqual(idsDe(disp.estado), ["g_local"]);         // y lo local sigue
+});
