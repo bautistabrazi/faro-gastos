@@ -833,6 +833,53 @@
 }
 .dialogo__fila + .dialogo__fila { border-top: 1px solid var(--borde); }
 
+/* "Comprometido / Día a día" dentro de la tarjeta Este mes */
+.division {
+  margin-top: var(--esp-4);
+  padding-top: var(--esp-4);
+  border-top: 1px solid var(--borde);
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+}
+.division__barra {
+  display: flex;
+  height: 8px;
+  border-radius: var(--radio-full);
+  overflow: hidden;
+  background: var(--superficie-2);
+  margin-bottom: var(--esp-1);
+}
+.division__parte { width: calc(var(--pct) * 1%); }
+.division__parte--comprometido,
+.division__punto--comprometido { background: var(--acento); }
+.division__parte--diario,
+.division__punto--diario { background: var(--atencion); }
+.division__fila {
+  display: flex;
+  align-items: baseline;
+  gap: var(--esp-2);
+  font-size: var(--txt-sm);
+}
+.division__punto { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; align-self: center; }
+.division__nombre { flex: 1; min-width: 0; color: var(--texto); font-weight: 500; }
+.division__ayuda { color: var(--texto-3); font-weight: 400; font-size: var(--txt-xs); }
+.division__monto { font-weight: 600; white-space: nowrap; }
+.division__pct { color: var(--texto-3); font-weight: 500; font-size: var(--txt-xs); margin-left: 2px; }
+
+/* la línea "Día a día" al final del desglose de un mes (lleva a Diario) */
+.proy-linea--diario {
+  width: 100%;
+  border: 0;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+.proy-linea--diario .proy-linea__nombre { font-weight: 600; }
+.proy-linea--diario:hover .proy-linea__nombre { color: var(--acento); }
+
 /* "Este mes, por tarjeta": una tarjeta con una fila por medio de pago */
 .proy-tarjetas {
   padding: var(--esp-3) var(--esp-4);
