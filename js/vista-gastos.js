@@ -8,8 +8,12 @@
  *      moneda, tarjeta, categoría) está plegado detrás de "Más opciones".
  *
  *   2) La lista (abajo): todos los gastos cargados, del más nuevo al más viejo,
- *      con botones Editar y Borrar en cada uno (y "Adelantar cuotas" en los
- *      gastos en cuotas, que abre una ventana de dialogos.js).
+ *      con botones Duplicar, Editar y Borrar en cada uno (y "Adelantar cuotas"
+ *      en los gastos en cuotas o "Cambiar monto" en los fijos, que abren una
+ *      ventana de dialogos.js).
+ *
+ * "Duplicar" copia un gasto al formulario (con la fecha de hoy) para cargar
+ * rápido una compra que se repite; no se guarda hasta tocar "Agregar".
  *
  * El mismo formulario sirve para AGREGAR y para EDITAR. Cuando se está
  * editando, la variable `editandoId` guarda el id del gasto en cuestión.
@@ -38,6 +42,7 @@
   var filtroTexto = "";        // lo escrito en el buscador del registro
   var registroExpandido = false; // ¿se están mostrando TODOS los gastos, o solo los últimos 3?
   var recienAgregadoId = null; // id del gasto recién agregado (para el "destello" de su fila)
+  var duplicandoId = null;     // id del gasto que se está copiando al formulario, o null
 
   var TOPE_REGISTRO = 3;       // cuántos gastos se ven antes de "Ver todos"
 
@@ -77,6 +82,14 @@
     engancharAlta(contenedor, estado);
     engancharLista(contenedor);
     engancharBuscador(contenedor);
+
+    // Si veníamos de tocar "Duplicar", copiamos ese gasto al formulario
+    // (en modo agregar). Se hace una sola vez: después se limpia.
+    if (duplicandoId) {
+      var original = Nucleo.buscarPorId(estado.gastos, duplicandoId);
+      duplicandoId = null;
+      if (original) cargarCopiaEnFormulario(contenedor, original);
+    }
 
     // Si veníamos de tocar "Editar", cargamos ese gasto en el formulario.
     if (editandoId) {
@@ -289,6 +302,8 @@
       '<div class="gasto-item__acciones">' +
         botonAdelantar(g) +
         botonCambioMonto(g) +
+        '<button class="boton-icono" data-accion="duplicar" type="button" ' +
+          'aria-label="Duplicar ' + F.escapar(g.descripcion) + '" title="Duplicar">' + I.svg("copiar", 18) + '</button>' +
         '<button class="boton-icono" data-accion="editar" type="button" ' +
           'aria-label="Editar ' + F.escapar(g.descripcion) + '" title="Editar">' + I.svg("lapiz", 18) + '</button>' +
         '<button class="boton-icono boton-icono--peligro" data-accion="borrar" type="button" ' +
@@ -534,6 +549,17 @@
       var id = fila.getAttribute("data-id");
       var accion = boton.getAttribute("data-accion");
 
+      if (accion === "duplicar") {
+        duplicandoId = id;
+        editandoId = null;             // duplicar siempre es "agregar"
+        avanzadoAbierto = true;        // así se ve la tarjeta y la categoría copiadas
+        window.Gastos.App.redibujar();
+        var formulario = contenedor.querySelector("#form-gasto");
+        if (formulario) formulario.scrollIntoView({ behavior: "smooth", block: "start" });
+        window.Gastos.App.aviso("Copiado al formulario: revisalo y tocá Agregar");
+        return;
+      }
+
       if (accion === "cambiar-monto") {
         window.Gastos.Dialogos.cambiarMonto("gastos", id);
         return;
@@ -683,6 +709,38 @@
 
     aplicarAvanzado(contenedor);
     actualizarSegunTipo(contenedor);
+  }
+
+  /* ==================================================================
+   * Copiar un gasto al formulario (Duplicar), en modo AGREGAR.
+   * Copia todo menos la fecha (queda la de hoy, que ya trae la
+   * plantilla), los adelantos y los cambios de monto: es una compra nueva.
+   * ================================================================*/
+  function cargarCopiaEnFormulario(contenedor, g) {
+    contenedor.querySelector("#gasto-descripcion").value = g.descripcion;
+    contenedor.querySelector("#gasto-monto").value = F.numero(g.monto);
+
+    // tipo (Único / En cuotas / Fijo)
+    tipoActual = g.tipo;
+    var grupoTipo = contenedor.querySelector("#gasto-tipo");
+    marcarActivo(grupoTipo, grupoTipo.querySelector('[data-tipo="' + g.tipo + '"]'));
+
+    // moneda
+    var grupoMoneda = contenedor.querySelector("#gasto-moneda");
+    marcarActivo(grupoMoneda, grupoMoneda.querySelector('[data-moneda="' + (g.moneda || "ARS") + '"]'));
+
+    // datos propios de cada tipo
+    if (g.tipo === "cuotas") contenedor.querySelector("#gasto-cuotas").value = g.cuotas || 1;
+    if (g.tipo === "fijo") contenedor.querySelector("#gasto-hasta").value = g.hasta || "";
+
+    // tarjeta y categoría (si todavía existen)
+    if (g.medioId) contenedor.querySelector("#gasto-medio").value = g.medioId;
+    if (g.categoriaId) contenedor.querySelector("#gasto-categoria").value = g.categoriaId;
+
+    aplicarAvanzado(contenedor);
+    actualizarSegunTipo(contenedor);
+    // El cursor en el monto, que es lo que más se suele cambiar.
+    contenedor.querySelector("#gasto-monto").focus({ preventScroll: true });
   }
 
   /* ==================================================================

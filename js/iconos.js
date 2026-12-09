@@ -43,6 +43,8 @@
     ingreso: '<circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4"/><path d="M12 16V8"/>',
     // tendencia: Proyección
     tendencia: '<path d="M22 7 13.5 15.5 8.5 10.5 2 17"/><path d="M16 7h6v6"/>',
+    // dos hojas superpuestas: duplicar
+    copiar: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
     // adelantar: dos flechas hacia adelante (adelantar cuotas)
     adelantar: '<path d="m13 19 9-7-9-7z"/><path d="m2 19 9-7-9-7z"/>',
     // calendario con reloj: cambiar el monto de un fijo desde un mes
