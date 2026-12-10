@@ -3,28 +3,35 @@
  * ----------------------------------------------------------------------------
  * PANTALLA "PROYECCIÓN" — cuánto tenés que pagar cada mes, de acá en adelante.
  *
- *   1) "Este mes"  -> una tarjeta arriba de todo. Si cargaste ingresos, la
- *      cifra grande es lo que TE QUEDA (entra − pagás), con una barra que
- *      muestra qué parte de los ingresos se llevan los gastos. Si no hay
- *      ingresos, la cifra grande es lo que pagás este mes. Es el ancla:
- *      dónde estás parado hoy.
+ * IDEA GENERAL: pocos números a la vista y el resto a un toque. Cada bloque
+ * tiene UNA cifra protagonista; los detalles se abren al tocar.
  *
- *      Debajo, la DIVISIÓN del mes: cuánto es "comprometido" (fijos, cuotas
- *      y compras de la pantalla Gastos) y cuánto "día a día" (pantalla
- *      Diario), con montos, porcentajes y una barra.
+ * DÓLARES, UNA SOLA REGLA (ver aPesos): si cargaste la cotización, todas las
+ * cifras de la pantalla están en pesos con los dólares sumados. Si no, las
+ * cifras son solo en pesos y un único aviso chico dice que hay dólares.
+ *
+ *   1) "Este mes"  -> una tarjeta arriba de todo. Si cargaste ingresos, la
+ *      cifra grande es lo que TE QUEDA (entra − pagás); si no, lo que pagás.
+ *      Debajo, UNA barra apilada con lo "comprometido" (fijos, cuotas y
+ *      compras de la pantalla Gastos) y lo del "día a día" (pantalla
+ *      Diario), y solo esos dos montos. "Ver detalle" abre las cuentas
+ *      completas, los dólares, el mes más pesado y la lista de consumos.
  *
  *   1b) "Este mes, por tarjeta" -> cuánto se paga con cada tarjeta este
- *      mes (solo si algún consumo del mes tiene tarjeta asignada).
+ *      mes (solo si algún consumo del mes tiene tarjeta asignada). Tocando
+ *      una tarjeta se abre una ventana con sus consumos de este mes y lo
+ *      que se viene con ella en los próximos meses.
  *
- *   2) "Lo que viene" -> una lista tranquila, un renglón por mes futuro:
- *      mes · total, y debajo el neto del mes con una mini barra que compara
- *      ese mes contra el más caro de la lista. Tocás un mes y se abre el
- *      desglose. Si el mes tiene muchos consumos, se muestra una preview y
- *      un botón para verlos todos en una ventana (modal).
+ *   2) "Lo que viene" -> un renglón por mes futuro con UN número: lo que
+ *      te queda (con ingresos) o lo que pagás (sin ingresos), y una mini
+ *      barra que compara ese mes contra el más caro. Tocás un mes y se abre
+ *      el desglose (si tiene muchos consumos, una preview y un botón para
+ *      verlos todos en una ventana).
  *
- *      Como los meses futuros no incluyen el día a día (solo lo real), si
- *      hay un promedio de meses anteriores se muestra como referencia: una
- *      nota arriba de la lista y, con ingresos, un "≈ te quedarían" por mes.
+ *      Los meses futuros solo tienen lo real (no el día a día). Si hay un
+ *      promedio de meses anteriores, un interruptor "Sumar el día a día
+ *      estimado" lo suma a cada mes: cambian las cifras, no se agregan
+ *      renglones.
  *
  *   3) "Meses anteriores" -> los últimos 6 meses ya pasados, cada uno con lo
  *      que se pagó dividido en comprometido y día a día.
@@ -58,6 +65,11 @@
     { valor: "24", texto: "2 años" },
     { valor: "todo", texto: "Todo" },
   ];
+
+  // ¿Sumar el día a día estimado a los meses futuros? (el interruptor de
+  // "Lo que viene"). Se recuerda en este navegador entre visitas.
+  var CLAVE_ESTIMAR = "faro-estimar-diario";
+  var estimarDiario = leerPreferencia(CLAVE_ESTIMAR);
 
   /* ==================================================================
    * MONTAR
@@ -110,21 +122,26 @@
         segmentoHorizonte() +
       '</div>';
 
-      // El mes más caro de lo que se muestra: es el 100% de las mini barras.
-      var maxTotal = 0;
-      futuros.forEach(function (f) { if (f.totales.ARS > maxTotal) maxTotal = f.totales.ARS; });
+      // Qué es el número de cada mes (así no hace falta repetirlo en cada renglón).
+      html += '<p class="proy-subtitulo">' +
+        (Nucleo.hayIngresos(estado) ? 'Lo que te queda cada mes.' : 'Lo que pagás cada mes.') + '</p>';
 
-      // Referencia del día a día (los meses futuros no lo incluyen).
+      // El día a día estimado (solo si hay un promedio para estimar).
       var promedio = Nucleo.promedioDiarioMensual(estado, 3);
-      if (promedio && promedio.promedio > 0) {
-        html += '<p class="proy-nota-horizonte proy-nota-diario">Estos meses no incluyen el día a día. ' +
-          'Tu promedio ' + (promedio.meses === 1 ? 'del último mes' : 'de los últimos ' + promedio.meses + ' meses') +
-          ' es <strong class="monto">' + F.moneda(Math.round(promedio.promedio), "ARS") + '</strong> por mes.</p>';
-      }
+      var hayPromedio = !!(promedio && promedio.promedio > 0);
+      if (hayPromedio) html += interruptorEstimadoHTML(promedio);
+      var extra = hayPromedio && estimarDiario ? Math.round(promedio.promedio) : 0;
+
+      // El mes más caro de lo que se muestra: es el 100% de las mini barras.
+      var maxGasto = 0;
+      futuros.forEach(function (f) { maxGasto = Math.max(maxGasto, gastoDelMes(estado, f, extra)); });
 
       html += '<div class="proy-lista">';
-      futuros.forEach(function (fila) { html += filaMes(estado, fila, maxTotal, promedio); });
+      futuros.forEach(function (fila) { html += filaMes(estado, fila, maxGasto, extra); });
       html += '</div>';
+
+      // Si hay dólares en los meses que vienen y no hay cotización, el aviso.
+      html += avisoDolaresHTML(estado, futuros.some(function (f) { return f.totales.USD > 0; }));
 
       if (futuros.length < futurosTodos.length) {
         html += '<p class="proy-nota-horizonte">Mostrando ' + futuros.length + ' de ' +
@@ -168,7 +185,7 @@
       '<div class="historial__fila">' +
         '<div class="historial__cabeza">' +
           '<span class="historial__mes">' + F.escapar(capitalizar(nombreMesRelativo(m.mes))) + '</span>' +
-          '<span class="historial__total monto">' + montosHTML(m.total) + '</span>' +
+          '<span class="historial__total monto">' + montosHTML(m.total, estado) + '</span>' +
         '</div>' +
         (totalARS > 0 && anotado
           ? '<div class="division__barra" aria-hidden="true">' +
@@ -178,10 +195,10 @@
           : '') +
         '<div class="historial__detalle">' +
           '<span><span class="division__punto division__punto--comprometido" aria-hidden="true"></span>' +
-            'Comprometido <span class="monto">' + montosHTML(m.comprometido) + '</span></span>' +
+            'Comprometido <span class="monto">' + montosHTML(m.comprometido, estado) + '</span></span>' +
           '<span><span class="division__punto division__punto--diario" aria-hidden="true"></span>' +
             'Día a día ' + (anotado
-              ? '<span class="monto">' + montosHTML(m.diario) + '</span>'
+              ? '<span class="monto">' + montosHTML(m.diario, estado) + '</span>'
               : '<span class="historial__sin-anotar">sin anotar</span>') + '</span>' +
         '</div>' +
       '</div>';
@@ -200,26 +217,18 @@
     var deuda = Nucleo.deudaEnCuotas(estado);
     if (deuda.ARS <= 0 && deuda.USD <= 0) return "";
 
-    var partes = [];
-    if (deuda.ARS > 0) partes.push('<span class="monto">' + F.moneda(deuda.ARS, "ARS") + '</span>');
-    if (deuda.USD > 0) partes.push('<span class="monto">' + F.moneda(deuda.USD, "USD") + '</span>');
-
-    // Si hay deuda en las dos monedas y una cotización, el total en pesos.
-    var total = deuda.ARS > 0 && deuda.USD > 0 ? Nucleo.enPesos(deuda, estado) : null;
-    var totalHTML = total !== null
-      ? '<span class="proy-deuda__total">≈ <span class="monto">' + F.moneda(total, "ARS") + '</span> en total</span>'
-      : '';
-
+    // Con cotización, un solo total en pesos; sin cotización, cada moneda.
     return '<div class="proy-deuda">' +
       '<span class="proy-deuda__etiqueta">Cuotas pendientes</span>' +
-      '<span class="proy-deuda__monto">' + partes.join(" · ") + totalHTML + '</span>' +
+      '<span class="proy-deuda__monto"><span class="monto">' + montosHTML(deuda, estado) + '</span></span>' +
     '</div>';
   }
 
   /* ==================================================================
    * BLOQUE "ESTE MES, POR TARJETA"
    * Una fila por tarjeta con lo que se paga este mes. Si ningún consumo
-   * del mes tiene tarjeta, no se muestra (no aportaría nada).
+   * del mes tiene tarjeta, no se muestra (no aportaría nada). Cada fila es
+   * un botón: abre el detalle de esa tarjeta (ver detalleTarjetaHTML).
    * ================================================================*/
   function bloquePorTarjeta(estado, mes) {
     var grupos = Nucleo.totalesPorMedio(estado, mes);
@@ -231,13 +240,16 @@
       // Nombre y color: los de la tarjeta, o "Sin tarjeta" en gris.
       var nombre = gr.medio ? gr.medio.nombre : "Sin tarjeta";
       var color = gr.medio ? F.colorSeguro(gr.medio.color, "var(--acento)") : "var(--texto-3)";
+      // data-tarjeta: el id de la tarjeta, o "" para "Sin tarjeta".
       return '' +
-      '<div class="proy-tarjetas__fila">' +
+      '<button type="button" class="proy-tarjetas__fila" data-tarjeta="' + F.escapar(gr.medio ? gr.medio.id : "") + '" ' +
+        'data-mes-tarjeta="' + F.escapar(mes) + '" aria-label="' + F.escapar('Ver los consumos de ' + nombre) + '">' +
         '<span class="proy-tarjetas__color" aria-hidden="true" style="--cat:' + F.escapar(color) + '"></span>' +
         '<span class="proy-tarjetas__nombre">' + F.escapar(nombre) + '</span>' +
         '<span class="proy-tarjetas__cuenta">' + gr.items + (gr.items === 1 ? ' consumo' : ' consumos') + '</span>' +
-        '<span class="proy-tarjetas__monto monto">' + montosHTML(gr) + '</span>' +
-      '</div>';
+        '<span class="proy-tarjetas__monto monto">' + montosHTML(gr, estado) + '</span>' +
+        '<span class="proy-tarjetas__chevron" aria-hidden="true">' + I.svg("chevronDerecha", 16) + '</span>' +
+      '</button>';
     }).join("");
 
     return '' +
@@ -248,15 +260,78 @@
   }
 
   /* ------------------------------------------------------------------
-   * montosHTML(totales)
-   * "$ 45.000", "US$ 20" o "$ 45.000 · US$ 20" según qué monedas tengan
-   * algo. Recibe un objeto con ARS y USD. Sin nada, devuelve "$ 0".
+   * aPesos(montos, estado)
+   * LA regla de los dólares en esta pantalla: un { ARS, USD } pasado a un
+   * solo número en pesos. Con cotización, los dólares se suman
+   * convertidos; sin cotización, quedan afuera (y se avisa una sola vez,
+   * ver avisoDolaresHTML).
    * ---------------------------------------------------------------- */
-  function montosHTML(totales) {
+  function aPesos(montos, estado) {
+    return Nucleo.pesosParaComparar(montos, estado);
+  }
+
+  /* ------------------------------------------------------------------
+   * montosHTML(totales, estado)
+   * Un monto { ARS, USD } listo para mostrar:
+   *   - con cotización cargada: un solo número en pesos ("$ 59.400");
+   *   - sin cotización: cada moneda aparte ("$ 45.000 · US$ 12"), porque
+   *     no hay forma de sumarlas. Sin nada, "$ 0".
+   * ---------------------------------------------------------------- */
+  function montosHTML(totales, estado) {
+    if (estado && Nucleo.valorDolar(estado)) return F.moneda(aPesos(totales, estado), "ARS");
     var partes = [];
     if (totales.ARS > 0) partes.push(F.moneda(totales.ARS, "ARS"));
     if (totales.USD > 0) partes.push(F.moneda(totales.USD, "USD"));
     return partes.length ? partes.join(" · ") : F.moneda(0, "ARS");
+  }
+
+  /* ------------------------------------------------------------------
+   * detalleTarjetaHTML(estado, idMedio, mes)
+   * El contenido de la ventana que se abre al tocar una tarjeta:
+   *   1) Cuánto se paga con ella ese mes y en cuántos consumos.
+   *   2) Sus consumos de ese mes, del más caro al más barato, con el chip
+   *      de la cuota ("cuota 3/12") o "fijo".
+   *   3) "Lo que viene con esta tarjeta": el total de los próximos 3 meses,
+   *      para ver si el resumen baja o sube.
+   *   idMedio: el id de la tarjeta, o "" para los consumos sin tarjeta.
+   * ---------------------------------------------------------------- */
+  function detalleTarjetaHTML(estado, idMedio, mes) {
+    // consumosDe(m): los consumos de ese mes que van con esta tarjeta.
+    function consumosDe(m) {
+      return Nucleo.detalleDeMes(estado, m).filter(function (d) {
+        return (d.medio ? d.medio.id : "") === idMedio;
+      });
+    }
+    // totalDe(lista): la suma de una lista de consumos, por moneda.
+    function totalDe(lista) {
+      var t = { ARS: 0, USD: 0 };
+      lista.forEach(function (d) { t[d.moneda] += d.monto; });
+      return t;
+    }
+
+    // 1) y 2): los consumos de este mes, del más caro al más barato.
+    var consumos = consumosDe(mes).sort(function (a, b) {
+      return aPesos(totalDe([b]), estado) - aPesos(totalDe([a]), estado);
+    });
+    var html = '<p class="tarjeta-detalle__resumen">Pagás <strong class="monto">' +
+      montosHTML(totalDe(consumos), estado) + '</strong> en ' + consumos.length +
+      (consumos.length === 1 ? ' consumo.' : ' consumos.') + '</p>' +
+      '<div class="proy-desglose proy-desglose--modal">' +
+        consumos.map(function (d) { return lineaHTML(d, mes); }).join("") +
+      '</div>';
+
+    // 3) Los próximos 3 meses con esta tarjeta.
+    var proximos = [];
+    for (var i = 1; i <= 3; i++) {
+      var m = Nucleo.mesDesdeIndice(Nucleo.indiceMes(mes) + i);
+      var lista = consumosDe(m);
+      proximos.push('<div class="ahora__renglon"><span>' + F.escapar(capitalizar(nombreMesRelativo(m))) +
+        ' <span class="ahora__renglon-extra">' + lista.length + (lista.length === 1 ? ' consumo' : ' consumos') + '</span></span>' +
+        '<span class="monto">' + montosHTML(totalDe(lista), estado) + '</span></div>');
+    }
+    html += '<h3 class="tarjeta-detalle__subtitulo">Lo que viene con esta tarjeta</h3>' +
+      '<div class="ahora__cuentas">' + proximos.join("") + '</div>';
+    return html;
   }
 
   /* ------------------------------------------------------------------
@@ -272,7 +347,7 @@
     var partes = grupos.map(function (gr) {
       return '<span class="proy-desglose__tarjeta">' +
         F.escapar(gr.medio ? gr.medio.nombre : "Sin tarjeta") + ' ' +
-        '<span class="monto">' + montosHTML(gr) + '</span></span>';
+        '<span class="monto">' + montosHTML(gr, estado) + '</span></span>';
     });
     return '<p class="proy-desglose__tarjetas">' + partes.join('<span aria-hidden="true"> · </span>') + '</p>';
   }
@@ -289,270 +364,277 @@
 
   /* ==================================================================
    * TARJETA "ESTE MES"
+   * Pensada para leerse de un vistazo, con pocos números:
+   *   - La cifra grande: lo que te queda (con ingresos) o lo que pagás.
+   *   - UNA barra apilada: cuánto se lleva lo comprometido y cuánto el día
+   *     a día. Con ingresos, la barra entera son tus ingresos y lo que no
+   *     se pinta es lo que te queda.
+   *   - Debajo, solo dos montos: comprometido y día a día.
+   *   - Todo lo demás (ingresos, porcentajes, dólares, cuántos consumos,
+   *     el mes más pesado y la lista de consumos) está en "Ver detalle".
    * ================================================================*/
   function tarjetaEsteMes(estado, fila, futuros) {
     var abierta = !!abiertos[fila.mes];
     var hayIngresos = Nucleo.hayIngresos(estado);
     var bal = Nucleo.balanceDeMes(estado, fila.mes);
 
-    // --- cuerpo de números ---
-    //   Con ingresos: la cifra grande es el NETO (lo que te queda o te falta),
-    //   y debajo una barra gastos/ingresos + la leyenda con los dos montos.
-    //   Sin ingresos: la cifra grande es el total que pagás este mes.
-    var cuerpo;
-    if (hayIngresos) {
-      var negativo = bal.ARS.neto < 0;
+    // Los números del mes, ya en la moneda de la pantalla (ver aPesos):
+    // con cotización, los dólares sumados en pesos; sin cotización, solo pesos.
+    var ingresos = aPesos({ ARS: bal.ARS.ingresos, USD: bal.USD.ingresos }, estado);
+    var comprometido = aPesos(fila.comprometido, estado);
+    var diario = aPesos(fila.diario, estado);
+    var gastos = comprometido + diario;
+    var neto = ingresos - gastos;
+    var negativo = hayIngresos && neto < 0;
 
-      // Qué porcentaje de los ingresos se llevan los gastos (tope 100 para
-      // la barra; el texto accesible sí dice el número real).
-      var pctReal = bal.ARS.ingresos > 0 ? Math.round(bal.ARS.gastos / bal.ARS.ingresos * 100) : 100;
-      var pctBarra = Math.min(100, Math.max(0, pctReal));
-      var textoBarra = bal.ARS.ingresos <= 0
-        ? "Este mes no tenés ingresos cargados"
-        : negativo
-          ? "Los gastos del mes superan tus ingresos (" + pctReal + "%)"
-          : "Los gastos del mes son el " + pctReal + "% de tus ingresos";
+    // --- la cifra grande ---
+    var cifra = hayIngresos ? Math.abs(neto) : gastos;
+    var bajada = !hayIngresos
+      ? 'vas a pagar este mes'
+      : negativo ? 'te faltan para cubrir los gastos del mes' : 'te quedan después de pagar todo';
+    var claseCifra = !hayIngresos ? '' : negativo ? ' ahora__cifra--negativo' : ' ahora__cifra--positivo';
 
-      cuerpo =
-        '<div class="ahora__cifra monto ' + (negativo ? 'ahora__cifra--negativo' : 'ahora__cifra--positivo') + '">' +
-          F.monedaHTML(Math.abs(bal.ARS.neto), "ARS") +
-        '</div>' +
-        '<p class="ahora__bajada">' +
-          (negativo ? 'te faltan para cubrir los gastos del mes' : 'te quedan después de pagar todo') +
-        '</p>' +
-        '<div class="barra' + (negativo ? ' barra--negativa' : '') + '" role="img" ' +
+    // --- la barra apilada ---
+    // La base (el 100% de la barra) son los ingresos; si los gastos los
+    // superan, la base son los gastos (y la barra se llena entera).
+    // Sin ingresos, la base son los gastos: la barra solo muestra la mezcla.
+    var base = hayIngresos ? Math.max(ingresos, gastos) : gastos;
+    var pctComp = base > 0 ? comprometido / base * 100 : 0;
+    var pctDia = base > 0 ? diario / base * 100 : 0;
+    var textoBarra = hayIngresos
+      ? 'Comprometido ' + Math.round(pctComp) + '% y día a día ' + Math.round(pctDia) + '% de tus ingresos'
+      : 'Comprometido ' + Math.round(pctComp) + '%, día a día ' + Math.round(pctDia) + '%';
+    var barra = gastos > 0
+      ? '<div class="barra-apilada' + (negativo ? ' barra-apilada--negativa' : '') + '" role="img" ' +
           'aria-label="' + F.escapar(textoBarra) + '">' +
-          '<span class="barra__relleno" style="--pct:' + pctBarra + '"></span>' +
+          '<span class="barra-apilada__parte barra-apilada__parte--comprometido" style="--pct:' + pctComp.toFixed(2) + '"></span>' +
+          '<span class="barra-apilada__parte barra-apilada__parte--diario" style="--pct:' + pctDia.toFixed(2) + '"></span>' +
         '</div>' +
         '<div class="ahora__leyenda">' +
-          '<span>Gastos <span class="monto">' + F.moneda(bal.ARS.gastos, "ARS") + '</span></span>' +
-          '<span>Ingresos <span class="monto">' + F.moneda(bal.ARS.ingresos, "ARS") + '</span></span>' +
-        '</div>';
-    } else {
-      cuerpo =
-        '<div class="ahora__cifra monto">' + F.monedaHTML(fila.totales.ARS, "ARS") + '</div>' +
-        '<p class="ahora__bajada">vas a pagar este mes</p>';
-    }
+          leyenda("comprometido", "Comprometido", comprometido) +
+          leyenda("diario", "Día a día", diario) +
+        '</div>'
+      : '';
 
-    // --- línea de dólares (solo si hubo movimiento en USD este mes) ---
-    var usd = "";
-    if (bal.USD.ingresos > 0 || bal.USD.gastos > 0) {
-      if (hayIngresos && bal.USD.ingresos > 0) {
-        usd = '<div class="ahora__usd">Dólares: entra ' + F.moneda(bal.USD.ingresos, "USD") +
-          ', pagás ' + F.moneda(bal.USD.gastos, "USD") +
-          ' → ' + (bal.USD.neto < 0 ? 'faltan ' : 'quedan ') + F.moneda(Math.abs(bal.USD.neto), "USD") + '</div>';
-      } else {
-        usd = '<div class="ahora__usd monto">+ ' + F.moneda(bal.USD.gastos, "USD") + ' en gastos</div>';
-      }
-    }
+    // --- dólares sin cotización: un solo aviso chico ---
+    var avisoUSD = avisoDolaresHTML(estado, bal.USD.gastos + bal.USD.ingresos > 0);
 
-    // --- meta: "9 consumos · 2 terminan este mes" ---
-    // (los consumos cuentan los de la pantalla Gastos y los diarios)
-    var consumos = fila.items + fila.diarios;
-    var meta = consumos + (consumos === 1 ? ' consumo' : ' consumos');
-    if (fila.terminan > 0) {
-      meta += '<span class="ahora__punto"></span>' +
-        fila.terminan + (fila.terminan === 1 ? ' termina este mes' : ' terminan este mes');
-    }
-
-    // --- línea "pico": el/los mes/es más caro/s que se vienen ---
-    // Si varios meses empatan en el máximo, se listan todos ("septiembre y octubre").
-    var pico = '';
-    var maxARS = 0;
-    futuros.forEach(function (f) {
-      var v = Math.round(f.totales.ARS * 100);
-      if (v > maxARS) maxARS = v;
-    });
-    if (maxARS > 0) {
-      var mesesPico = futuros
-        .filter(function (f) { return Math.round(f.totales.ARS * 100) === maxARS; })
-        .map(function (f) { return nombreMesRelativo(f.mes); });
-
-      var varios = mesesPico.length > 1;
-      pico = '<div class="ahora__pico">' +
-        (varios ? 'Los meses más pesados que vienen son ' : 'El mes más pesado que viene es ') +
-        '<strong>' + F.escapar(unirNombres(mesesPico)) + '</strong> · ' +
-        '<span class="monto">' + F.moneda(maxARS / 100, "ARS") + '</span></div>';
-    }
-
-    // --- ver / ocultar el desglose ---
-    var toggle = '';
-    var desglose = '';
-    if (consumos > 0) {
-      toggle = '<button type="button" class="ahora__toggle" data-mes="' + F.escapar(fila.mes) + '" ' +
-        'aria-expanded="' + abierta + '">' +
-        (abierta
-          ? (consumos === 1 ? 'Ocultar el consumo' : 'Ocultar consumos')
-          : (consumos === 1 ? 'Ver el consumo' : 'Ver los ' + consumos + ' consumos')) +
-        '</button>';
-      if (abierta) {
-        desglose = '<div class="proy-desglose">' + desgloseHTML(estado, fila.mes, PREVIEW) + '</div>';
-      }
-    }
-
-    // --- línea "todo en pesos" (si hay dólares este mes y una cotización) ---
-    var unificado = '';
-    var dolar = Nucleo.valorDolar(estado);
-    if (dolar && (bal.USD.ingresos > 0 || bal.USD.gastos > 0)) {
-      var aclaracion = '<span class="ahora__dolar">dólar a ' + F.moneda(dolar, "ARS") + '</span>';
-      if (hayIngresos) {
-        // neto en pesos + neto en dólares convertido
-        var netoTotal = Nucleo.enPesos({ ARS: bal.ARS.neto, USD: bal.USD.neto }, estado);
-        unificado = '<div class="ahora__unificado">Todo en pesos: ' +
-          (netoTotal < 0 ? 'te faltan ' : 'te quedan ') +
-          '<span class="monto">' + F.moneda(Math.abs(netoTotal), "ARS") + '</span> · ' + aclaracion + '</div>';
-      } else {
-        var gastosTotal = Nucleo.enPesos({ ARS: bal.ARS.gastos, USD: bal.USD.gastos }, estado);
-        unificado = '<div class="ahora__unificado">Todo en pesos: pagás ' +
-          '<span class="monto">' + F.moneda(gastosTotal, "ARS") + '</span> · ' + aclaracion + '</div>';
-      }
-    }
+    // --- ver / ocultar el detalle ---
+    var toggle = '<button type="button" class="ahora__toggle" data-mes="' + F.escapar(fila.mes) + '" ' +
+      'aria-expanded="' + abierta + '">' + (abierta ? 'Ocultar detalle' : 'Ver detalle') + '</button>';
+    var detalle = abierta ? detalleEsteMesHTML(estado, fila, futuros, bal, {
+      hayIngresos: hayIngresos, ingresos: ingresos, comprometido: comprometido,
+      diario: diario, gastos: gastos, neto: neto,
+    }) : '';
 
     return '' +
     '<article class="ahora">' +
       // "Este mes  [septiembre 2026]" (la píldora la capitaliza el CSS)
       '<div class="ahora__eyebrow">Este mes ' +
         '<span class="ahora__mes">' + F.escapar(F.nombreMes(fila.mes)) + '</span></div>' +
-      cuerpo +
-      usd +
-      unificado +
-      divisionHTML(estado, fila) +
-      '<div class="ahora__meta">' + meta + '</div>' +
-      pico +
+      '<div class="ahora__cifra monto' + claseCifra + '">' + F.monedaHTML(cifra, "ARS") + '</div>' +
+      '<p class="ahora__bajada">' + bajada + '</p>' +
+      barra +
+      avisoUSD +
       toggle +
-      desglose +
+      detalle +
     '</article>';
   }
 
   /* ------------------------------------------------------------------
-   * divisionHTML(fila)
-   * El bloque "Comprometido / Día a día" de la tarjeta Este mes: una
-   * barra partida en dos y debajo cada grupo con su monto y porcentaje.
-   * Los porcentajes se calculan en pesos: si hay cotización, los dólares
-   * entran convertidos; si no, quedan afuera del porcentaje (se ven igual
-   * al lado del monto). No se muestra si el mes no tiene ningún gasto.
+   * leyenda(clase, nombre, monto)
+   * Un elemento de la leyenda de la barra: puntito de color, nombre y monto.
    * ---------------------------------------------------------------- */
-  function divisionHTML(estado, fila) {
-    var comp = fila.comprometido;
-    var dia = fila.diario;
-    if (comp.ARS + dia.ARS + comp.USD + dia.USD <= 0) return "";
+  function leyenda(clase, nombre, monto) {
+    return '<span class="ahora__leyenda-item">' +
+      '<span class="division__punto division__punto--' + clase + '" aria-hidden="true"></span>' +
+      nombre + ' <span class="monto">' + F.moneda(monto, "ARS") + '</span></span>';
+  }
 
-    // Cada grupo en pesos comparables, y el total (es el 100%).
-    var compPesos = Nucleo.pesosParaComparar(comp, estado);
-    var totalARS = compPesos + Nucleo.pesosParaComparar(dia, estado);
+  /* ------------------------------------------------------------------
+   * detalleEsteMesHTML(estado, fila, futuros, bal, n)
+   * Lo que se abre con "Ver detalle" en la tarjeta Este mes:
+   *   1) Las cuentas del mes, renglón por renglón (ingresos, comprometido,
+   *      día a día con su porcentaje, y el resultado).
+   *   2) Los dólares: cuántos hay y a qué cotización se pasaron a pesos.
+   *   3) Cuántos consumos hay y cuántos terminan; el mes más pesado.
+   *   4) La lista de consumos (el desglose de siempre).
+   *   n: los números ya calculados por tarjetaEsteMes (en pesos).
+   * ---------------------------------------------------------------- */
+  function detalleEsteMesHTML(estado, fila, futuros, bal, n) {
+    // Porcentaje de cada grupo sobre el total de gastos (suman 100).
+    var pctComp = n.gastos > 0 ? Math.round(n.comprometido / n.gastos * 100) : 0;
+    var pctDia = n.gastos > 0 ? 100 - pctComp : 0;
 
-    // Porcentaje de cada grupo sobre el total (redondeado, y el segundo
-    // como "lo que falta para 100" así siempre suman 100).
-    var pctComp = totalARS > 0 ? Math.round(compPesos / totalARS * 100) : 0;
-    var pctDia = totalARS > 0 ? 100 - pctComp : 0;
+    // renglon(nombre, monto, extra, clase): una fila de la tablita.
+    function renglon(nombre, monto, extra, clase) {
+      return '<div class="ahora__renglon' + (clase ? ' ' + clase : '') + '">' +
+        '<span>' + nombre + (extra ? ' <span class="ahora__renglon-extra">' + extra + '</span>' : '') + '</span>' +
+        '<span class="monto">' + monto + '</span></div>';
+    }
 
-    // filaGrupo(clase, nombre, ayuda, montos, pct): un renglón de la leyenda.
-    function filaGrupo(clase, nombre, ayuda, montos, pct) {
-      return '' +
-      '<div class="division__fila">' +
-        '<span class="division__punto division__punto--' + clase + '" aria-hidden="true"></span>' +
-        '<span class="division__nombre">' + nombre + ' <span class="division__ayuda">' + ayuda + '</span></span>' +
-        '<span class="division__monto monto">' + montosHTML(montos) +
-          (totalARS > 0 ? ' <span class="division__pct">' + pct + '%</span>' : '') + '</span>' +
-      '</div>';
+    var cuentas = '';
+    if (n.hayIngresos) cuentas += renglon('Ingresos', F.moneda(n.ingresos, "ARS"));
+    cuentas += renglon('Comprometido', (n.hayIngresos ? '− ' : '') + F.moneda(n.comprometido, "ARS"),
+      'fijos, cuotas y compras · ' + pctComp + '%');
+    cuentas += renglon('Día a día', (n.hayIngresos ? '− ' : '') + F.moneda(n.diario, "ARS"),
+      'pantalla Diario · ' + pctDia + '%');
+    cuentas += n.hayIngresos
+      ? renglon(n.neto < 0 ? 'Te faltan' : 'Te quedan', F.moneda(Math.abs(n.neto), "ARS"), '', 'ahora__renglon--total')
+      : renglon('Total', F.moneda(n.gastos, "ARS"), '', 'ahora__renglon--total');
+
+    // Dólares: solo si hubo movimiento en USD este mes y hay cotización
+    // (sin cotización ya lo dice el aviso de la tarjeta).
+    var dolar = Nucleo.valorDolar(estado);
+    var notas = [];
+    if (dolar && (bal.USD.gastos > 0 || bal.USD.ingresos > 0)) {
+      var partes = [];
+      if (bal.USD.ingresos > 0) partes.push(F.moneda(bal.USD.ingresos, "USD") + ' de ingresos');
+      if (bal.USD.gastos > 0) partes.push(F.moneda(bal.USD.gastos, "USD") + ' de gastos');
+      notas.push('Incluye ' + partes.join(' y ') + ', a ' + F.moneda(dolar, "ARS") + ' por dólar.');
+    }
+
+    // Consumos y los que terminan este mes.
+    var consumos = fila.items + fila.diarios;
+    var meta = consumos + (consumos === 1 ? ' consumo' : ' consumos');
+    if (fila.terminan > 0) {
+      meta += ' · ' + fila.terminan + (fila.terminan === 1 ? ' termina este mes' : ' terminan este mes');
+    }
+    notas.push(meta + '.');
+
+    // El/los mes/es más caro/s que se vienen (si varios empatan, todos).
+    var maxPesos = 0;
+    futuros.forEach(function (f) {
+      var v = Math.round(aPesos(f.totales, estado) * 100);
+      if (v > maxPesos) maxPesos = v;
+    });
+    if (maxPesos > 0) {
+      var mesesPico = futuros
+        .filter(function (f) { return Math.round(aPesos(f.totales, estado) * 100) === maxPesos; })
+        .map(function (f) { return nombreMesRelativo(f.mes); });
+      notas.push((mesesPico.length > 1 ? 'Los meses más pesados que vienen: ' : 'El mes más pesado que viene: ') +
+        '<strong>' + F.escapar(unirNombres(mesesPico)) + '</strong>, ' +
+        '<span class="monto">' + F.moneda(maxPesos / 100, "ARS") + '</span>.');
     }
 
     return '' +
-    '<div class="division">' +
-      // La barra: dos partes con el ancho de cada porcentaje. Para lectores
-      // de pantalla, un texto que lo resume.
-      '<div class="division__barra" role="img" aria-label="' +
-        F.escapar('Comprometido ' + pctComp + '%, día a día ' + pctDia + '%') + '">' +
-        '<span class="division__parte division__parte--comprometido" style="--pct:' + pctComp + '"></span>' +
-        '<span class="division__parte division__parte--diario" style="--pct:' + pctDia + '"></span>' +
-      '</div>' +
-      filaGrupo("comprometido", "Comprometido", "fijos, cuotas y compras", comp, pctComp) +
-      filaGrupo("diario", "Día a día", "pantalla Diario", dia, pctDia) +
+    '<div class="ahora__detalle">' +
+      '<div class="ahora__cuentas">' + cuentas + '</div>' +
+      notas.map(function (t) { return '<p class="ahora__nota">' + t + '</p>'; }).join("") +
+      (consumos > 0 ? '<div class="proy-desglose">' + desgloseHTML(estado, fila.mes, PREVIEW) + '</div>' : '') +
     '</div>';
+  }
+
+  /* ------------------------------------------------------------------
+   * avisoDolaresHTML(estado, hayDolares)
+   * La ÚNICA mención de los dólares cuando no hay cotización cargada:
+   * avisa que las cifras son solo en pesos y cómo sumarlos. Con cotización
+   * (o sin dólares) no muestra nada: los dólares ya van sumados en pesos.
+   * ---------------------------------------------------------------- */
+  function avisoDolaresHTML(estado, hayDolares) {
+    if (!hayDolares || Nucleo.valorDolar(estado)) return '';
+    return '<p class="proy-aviso-usd">Las cifras son solo en pesos: tenés movimientos en dólares. ' +
+      'Cargá la cotización en <button type="button" class="enlace" data-ir-a="ajustes">Ajustes</button> para sumarlos.</p>';
   }
 
   /* ==================================================================
    * UN RENGLÓN DE "LO QUE VIENE"
+   * Un solo número por mes:
+   *   - con ingresos: lo que te queda (con signo, verde o rojo);
+   *   - sin ingresos: lo que pagás.
+   * Debajo, una mini barra (el gasto del mes comparado con el más caro de
+   * la lista) y el chip "N terminan". El resto, al tocar el mes.
    * ================================================================*/
-  //   maxTotal: el total (ARS) del mes más caro de la lista; es el 100% de
-  //             la mini barra.
-  //   promedio: el promedio del día a día ({ promedio, meses }) o null. Si
-  //             hay, y hay ingresos, se muestra cuánto quedaría restándolo.
-  function filaMes(estado, fila, maxTotal, promedio) {
+  //   maxGasto: el gasto (en pesos) del mes más caro de la lista; es el
+  //             100% de la mini barra.
+  //   extra:    cuánto se suma por mes de día a día estimado (0 si el
+  //             interruptor está apagado). Solo a meses sin diarios reales.
+  function filaMes(estado, fila, maxGasto, extra) {
     var abierta = !!abiertos[fila.mes];
+    var hayIngresos = Nucleo.hayIngresos(estado);
 
-    // Debajo del renglón "mes · total" va una línea de resumen:
-    //   + $ neto   [===== mini barra =====]   [2 terminan]
-    // y, si hubo gastos en dólares, una línea chica más abajo.
-    // Todo son <span> (y no <div>) porque va DENTRO del botón del mes.
+    // Gasto del mes en pesos, más el día a día estimado si corresponde.
+    var gasto = gastoDelMes(estado, fila, extra);
 
-    // 1) Neto en pesos, SIEMPRE con signo (+ te queda / − te falta). Solo si
-    //    hay ingresos cargados: sin ingresos el neto sería siempre negativo
-    //    por definición y solo alarmaría de más.
+    // El número del renglón.
     var negativo = false;
-    var neto = "";
-    var conDiario = ""; // "≈ te quedarían $X con el día a día" (si hay promedio)
-    if (Nucleo.hayIngresos(estado)) {
+    var cifra;
+    if (hayIngresos) {
       var bal = Nucleo.balanceDeMes(estado, fila.mes);
-      // Solo para meses sin gastos diarios cargados (los futuros): restamos
-      // el promedio como estimación aparte, sin mezclarlo con lo real.
-      if (promedio && promedio.promedio > 0 && fila.diarios === 0) {
-        var estimado = bal.ARS.neto - Math.round(promedio.promedio);
-        conDiario = '<span class="proy-mes__apunte monto">≈ ' +
-          (estimado < 0 ? 'te faltarían ' : 'te quedarían ') + F.moneda(Math.abs(estimado), "ARS") +
-          ' con el día a día</span>';
-      }
-      negativo = bal.ARS.neto < 0;
-      neto =
-        '<span class="proy-mes__neto monto ' + (negativo ? 'proy-mes__neto--negativo' : 'proy-mes__neto--positivo') + '">' +
-          // el lector de pantalla escucha "Te quedan"/"Te faltan"; en pantalla se ve el signo
-          '<span class="sr-only">' + (negativo ? "Te faltan " : "Te quedan ") + '</span>' +
-          '<span aria-hidden="true">' + (negativo ? "− " : "+ ") + '</span>' +
-          F.moneda(Math.abs(bal.ARS.neto), "ARS") +
-        '</span>';
+      var neto = aPesos({ ARS: bal.ARS.ingresos, USD: bal.USD.ingresos }, estado) - gasto;
+      negativo = neto < 0;
+      cifra = '<span class="proy-mes__cifra monto ' + (negativo ? 'proy-mes__cifra--negativa' : 'proy-mes__cifra--positiva') + '">' +
+        // el lector de pantalla escucha "Te quedan"/"Te faltan"; en pantalla se ve el signo
+        '<span class="sr-only">' + (negativo ? "Te faltan " : "Te quedan ") + '</span>' +
+        '<span aria-hidden="true">' + (negativo ? "− " : "+ ") + '</span>' +
+        F.moneda(Math.abs(neto), "ARS") + '</span>';
+    } else {
+      cifra = '<span class="proy-mes__cifra monto">' + F.moneda(gasto, "ARS") + '</span>';
     }
 
-    // 2) Mini barra: el total de este mes en relación al mes más caro.
-    var pct = maxTotal > 0 ? Math.round(fila.totales.ARS / maxTotal * 100) : 0;
+    // Mini barra: el gasto de este mes en relación al mes más caro.
+    var pct = maxGasto > 0 ? Math.round(gasto / maxGasto * 100) : 0;
     var barra =
       '<span class="proy-mes__barra' + (negativo ? ' proy-mes__barra--negativa' : '') + '" aria-hidden="true">' +
         '<span class="proy-mes__barra-relleno" style="--pct:' + pct + '"></span>' +
       '</span>';
 
-    // 3) Chip ámbar: cuántos pagos se terminan este mes.
+    // Chip ámbar: cuántos pagos se terminan este mes.
     var chip = fila.terminan > 0
       ? '<span class="proy-mes__chip">' + fila.terminan + (fila.terminan === 1 ? " termina" : " terminan") + '</span>'
       : '';
 
-    // 4) Dólares del mes (apunte chico, en su propia línea).
-    //    Si hay cotización, también cuánto es en pesos.
-    var enPesosUSD = fila.totales.USD > 0 ? Nucleo.enPesos({ ARS: 0, USD: fila.totales.USD }, estado) : null;
-    var apunte = fila.totales.USD > 0
-      ? '<span class="proy-mes__apunte monto">' + F.moneda(fila.totales.USD, "USD") + ' en gastos' +
-          (enPesosUSD !== null ? ' (≈ ' + F.moneda(enPesosUSD, "ARS") + ')' : '') + '</span>'
-      : '';
-
-    // Nota: acá NO pasamos por F.escapar() porque ninguna de estas partes viene
-    // de texto escrito por la persona (son plantillas fijas + números).
-    var sub = '<span class="proy-mes__mini">' + neto + barra + chip + '</span>' + conDiario + apunte;
-
-    var extra = abierta
+    // Al abrir el mes: cuánto se paga (para no perder ese dato) y el desglose.
+    var detalle = abierta
       ? '<div class="proy-mes__extra">' +
+          '<p class="proy-mes__resumen">Pagás <span class="monto">' + F.moneda(gasto, "ARS") + '</span>' +
+            (extra > 0 && fila.diarios === 0
+              ? ', con <span class="monto">' + F.moneda(extra, "ARS") + '</span> de día a día estimado'
+              : '') + '.</p>' +
           '<div class="proy-desglose">' + desgloseHTML(estado, fila.mes, PREVIEW) + '</div>' +
         '</div>'
       : '';
 
+    // Nota: acá NO pasamos por F.escapar() las cifras porque no vienen de
+    // texto escrito por la persona (son plantillas fijas + números).
     return '' +
     '<div class="proy-mes" data-mes="' + F.escapar(fila.mes) + '">' +
       // todo el bloque del mes es un solo botón: se toca en cualquier parte
       '<button type="button" class="proy-mes__fila" aria-expanded="' + abierta + '">' +
         '<span class="proy-mes__nombre">' + F.escapar(nombreMesRelativo(fila.mes)) + '</span>' +
-        '<span class="proy-mes__cifra monto">' + F.moneda(fila.totales.ARS, "ARS") + '</span>' +
+        cifra +
         '<span class="proy-mes__chevron" aria-hidden="true">' + I.svg("chevronDerecha", 16) + '</span>' +
-        sub +
+        '<span class="proy-mes__mini">' + barra + chip + '</span>' +
       '</button>' +
-      extra +
+      detalle +
     '</div>';
+  }
+
+  /* ------------------------------------------------------------------
+   * gastoDelMes(estado, fila, extra)
+   * Lo que se paga en un mes de la proyección, en pesos (ver aPesos), más
+   * el día a día estimado `extra` si ese mes no tiene diarios reales.
+   * ---------------------------------------------------------------- */
+  function gastoDelMes(estado, fila, extra) {
+    return aPesos(fila.totales, estado) + (fila.diarios === 0 ? extra : 0);
+  }
+
+  /* ------------------------------------------------------------------
+   * interruptorEstimadoHTML(promedio)
+   * El interruptor "Sumar el día a día estimado" arriba de "Lo que viene".
+   * Los meses futuros solo tienen lo real; prendiéndolo, a cada mes se le
+   * suma tu promedio del día a día, así ves una cifra más realista.
+   * ---------------------------------------------------------------- */
+  function interruptorEstimadoHTML(promedio) {
+    var detalle = 'tu promedio ' + (promedio.meses === 1 ? 'del último mes' : 'de los últimos ' + promedio.meses + ' meses') +
+      ': <span class="monto">' + F.moneda(Math.round(promedio.promedio), "ARS") + '</span> por mes';
+    return '' +
+    '<label class="interruptor">' +
+      '<input type="checkbox" class="interruptor__input" id="proy-estimar"' + (estimarDiario ? ' checked' : '') + ' />' +
+      '<span class="interruptor__pista" aria-hidden="true"></span>' +
+      '<span class="interruptor__texto">Sumar el día a día estimado' +
+        '<span class="interruptor__ayuda">' + detalle + '</span></span>' +
+    '</label>';
   }
 
   /* ==================================================================
@@ -582,7 +664,7 @@
       html += '<button type="button" class="proy-linea proy-linea--diario" data-ir-a="diario">' +
         '<span class="proy-linea__nombre">Día a día</span>' +
         '<span class="proy-linea__fijo">' + diarios.items + (diarios.items === 1 ? ' gasto' : ' gastos') + '</span>' +
-        '<span class="proy-linea__monto monto">' + montosHTML(diarios) + '</span>' +
+        '<span class="proy-linea__monto monto">' + montosHTML(diarios, estado) + '</span>' +
       '</button>';
     }
     return html;
@@ -637,6 +719,16 @@
     var raiz = contenedor.querySelector(".proy-raiz");
     if (!raiz) return;
 
+    // El interruptor "Sumar el día a día estimado".
+    var interruptor = raiz.querySelector("#proy-estimar");
+    if (interruptor) {
+      interruptor.addEventListener("change", function () {
+        estimarDiario = interruptor.checked;
+        guardarPreferencia(CLAVE_ESTIMAR, estimarDiario);
+        window.Gastos.App.redibujar();
+      });
+    }
+
     raiz.addEventListener("click", function (e) {
       // ir a otra pantalla (botón del estado vacío)
       var irA = e.target.closest("[data-ir-a]");
@@ -650,13 +742,25 @@
         return;
       }
 
+      // 0b) tocar una tarjeta de "Este mes, por tarjeta" -> su detalle
+      var tarjeta = e.target.closest("[data-tarjeta]");
+      if (tarjeta) {
+        var idMedio = tarjeta.getAttribute("data-tarjeta");
+        var mesT = tarjeta.getAttribute("data-mes-tarjeta");
+        var est = window.Gastos.App.estado;
+        var medio = idMedio ? Nucleo.buscarPorId(est.medios, idMedio) : null;
+        var tituloT = F.escapar(medio ? medio.nombre : "Sin tarjeta") + " · " + F.escapar(capitalizar(nombreMesRelativo(mesT)));
+        window.Gastos.App.modal(tituloT, detalleTarjetaHTML(est, idMedio, mesT));
+        return;
+      }
+
       // 1) "ver todo" -> abrir el modal con el desglose completo del mes
       var verTodo = e.target.closest("[data-ver-mes]");
       if (verTodo) {
         var m = verTodo.getAttribute("data-ver-mes");
         var estado = window.Gastos.App.estado;
         var tot = Nucleo.divisionDeMes(estado, m).total; // comprometido + día a día
-        var titulo = F.escapar(capitalizar(F.nombreMes(m))) + " · " + F.moneda(tot.ARS, "ARS");
+        var titulo = F.escapar(capitalizar(F.nombreMes(m))) + " · " + montosHTML(tot, estado);
         window.Gastos.App.modal(titulo,
           '<div class="proy-desglose proy-desglose--modal">' + desgloseHTML(estado, m, Infinity) + '</div>');
         return;
@@ -680,6 +784,17 @@
   /* ==================================================================
    * AUXILIARES
    * ================================================================*/
+
+  // Lee una preferencia sí/no guardada en este navegador (false si no hay
+  // o si el navegador no deja usar el almacenamiento).
+  function leerPreferencia(clave) {
+    try { return window.localStorage.getItem(clave) === "1"; } catch (e) { return false; }
+  }
+
+  // Guarda una preferencia sí/no en este navegador (si se puede).
+  function guardarPreferencia(clave, valor) {
+    try { window.localStorage.setItem(clave, valor ? "1" : "0"); } catch (e) { /* sin almacenamiento */ }
+  }
 
   // "septiembre 2026" -> "septiembre" (si es de este año); "enero 2027" si no.
   function nombreMesRelativo(mes) {

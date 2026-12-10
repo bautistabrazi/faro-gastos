@@ -636,50 +636,6 @@
   font-weight: 600;
 }
 
-.ahora__usd {
-  font-size: var(--txt-sm);
-  color: var(--texto-2);
-  margin-top: var(--esp-3);
-}
-
-/* "Todo en pesos: te quedan $X · dólar a $Y" (con cotización cargada) */
-.ahora__unificado {
-  font-size: var(--txt-sm);
-  color: var(--texto-2);
-  margin-top: var(--esp-1);
-}
-.ahora__unificado .monto { font-weight: 600; color: var(--texto); }
-.ahora__dolar { color: var(--texto-3); }
-/* "≈ $X en total" en el bloque de cuotas pendientes */
-.proy-deuda__total { display: block; font-size: var(--txt-xs); font-weight: 500; color: var(--texto-3); }
-
-.ahora__meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--esp-2);
-  font-size: var(--txt-sm);
-  color: var(--texto-2);
-  margin-top: var(--esp-4);
-}
-
-/* puntito separador entre datos de la meta */
-.ahora__punto {
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: var(--texto-3);
-}
-
-.ahora__pico {
-  font-size: var(--txt-sm);
-  color: var(--texto-2);
-  margin-top: var(--esp-3);
-  padding-top: var(--esp-3);
-  border-top: 1px solid var(--borde);
-}
-.ahora__pico strong { color: var(--texto); font-weight: 600; }
-
 .ahora__toggle {
   display: inline-flex;
   align-items: center;
@@ -691,6 +647,78 @@
   border-radius: var(--radio-sm);
 }
 .ahora__toggle:hover { color: var(--acento-hover); text-decoration: underline; }
+
+/* Barra apilada de "Este mes": comprometido + día a día. Con ingresos, la
+   barra entera son los ingresos y lo que queda sin pintar es lo que te queda.
+   El ancho de cada parte sale de --pct (0 a 100), que pone el JS. */
+.barra-apilada {
+  display: flex;
+  height: 10px;
+  border-radius: var(--radio-full);
+  background: var(--superficie-2);
+  margin: var(--esp-4) 0 var(--esp-2);
+  overflow: hidden;
+}
+.barra-apilada__parte {
+  height: 100%;
+  width: calc(var(--pct, 0) * 1%);
+  transition: width var(--dur-3) var(--ease);
+}
+.barra-apilada__parte--comprometido { background: var(--acento); }
+.barra-apilada__parte--diario { background: var(--atencion); }
+/* si los gastos superan los ingresos, un borde rojo avisa que no alcanza */
+.barra-apilada--negativa { box-shadow: 0 0 0 2px var(--negativo); }
+
+/* cada elemento de la leyenda: "● Comprometido $ 785.000" */
+.ahora__leyenda-item { display: inline-flex; align-items: center; gap: 6px; }
+
+/* "Ver detalle": las cuentas del mes, renglón por renglón */
+.ahora__detalle {
+  margin-top: var(--esp-2);
+  padding-top: var(--esp-3);
+  border-top: 1px solid var(--borde);
+}
+.ahora__cuentas { display: flex; flex-direction: column; }
+.ahora__renglon {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--esp-3);
+  padding: 6px 0;
+  font-size: var(--txt-sm);
+  color: var(--texto);
+}
+.ahora__renglon .monto { font-weight: 600; white-space: nowrap; }
+.ahora__renglon-extra { color: var(--texto-3); font-size: var(--txt-xs); }
+.ahora__renglon--total {
+  margin-top: 2px;
+  padding-top: var(--esp-2);
+  border-top: 1px solid var(--borde);
+  font-weight: 600;
+}
+.ahora__nota {
+  font-size: var(--txt-sm);
+  color: var(--texto-2);
+  margin-top: var(--esp-2);
+}
+.ahora__nota strong { color: var(--texto); font-weight: 600; }
+
+/* el aviso único de dólares sin cotización */
+.proy-aviso-usd {
+  font-size: var(--txt-xs);
+  color: var(--texto-3);
+  margin-top: var(--esp-3);
+}
+
+/* un botón que se ve como un enlace (dentro de un texto) */
+.enlace {
+  font: inherit;
+  color: var(--acento);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.enlace:hover { color: var(--acento-hover); }
 
 /* el desglose dentro de la tarjeta "Este mes" */
 .ahora .proy-desglose { margin-top: var(--esp-2); }
@@ -833,15 +861,7 @@
 }
 .dialogo__fila + .dialogo__fila { border-top: 1px solid var(--borde); }
 
-/* "Comprometido / Día a día" dentro de la tarjeta Este mes */
-.division {
-  margin-top: var(--esp-4);
-  padding-top: var(--esp-4);
-  border-top: 1px solid var(--borde);
-  display: flex;
-  flex-direction: column;
-  gap: var(--esp-2);
-}
+/* Barra y puntitos de "comprometido / día a día" (historial y leyendas) */
 .division__barra {
   display: flex;
   height: 8px;
@@ -855,17 +875,7 @@
 .division__punto--comprometido { background: var(--acento); }
 .division__parte--diario,
 .division__punto--diario { background: var(--atencion); }
-.division__fila {
-  display: flex;
-  align-items: baseline;
-  gap: var(--esp-2);
-  font-size: var(--txt-sm);
-}
 .division__punto { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; align-self: center; }
-.division__nombre { flex: 1; min-width: 0; color: var(--texto); font-weight: 500; }
-.division__ayuda { color: var(--texto-3); font-weight: 400; font-size: var(--txt-xs); }
-.division__monto { font-weight: 600; white-space: nowrap; }
-.division__pct { color: var(--texto-3); font-weight: 500; font-size: var(--txt-xs); margin-left: 2px; }
 
 /* "Meses anteriores": un renglón por mes con su división */
 .proy-seccion--historial { margin-top: var(--esp-7); }
@@ -888,9 +898,6 @@
 .historial__detalle .monto { color: var(--texto-2); font-weight: 600; }
 .historial__sin-anotar { font-style: italic; }
 
-/* nota del promedio del día a día, arriba de "Lo que viene" */
-.proy-nota-diario { margin: var(--esp-2) 0 var(--esp-3); }
-.proy-nota-diario strong { color: var(--texto); font-weight: 600; }
 
 /* la línea "Día a día" al final del desglose de un mes (lleva a Diario) */
 .proy-linea--diario {
@@ -927,6 +934,30 @@
   padding: var(--esp-2) 0;
 }
 .proy-tarjetas__fila + .proy-tarjetas__fila { border-top: 1px solid var(--borde); }
+/* cada fila es un botón (abre el detalle de la tarjeta) */
+button.proy-tarjetas__fila {
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 0;
+  cursor: pointer;
+}
+button.proy-tarjetas__fila:first-of-type { border-top: 0; }
+button.proy-tarjetas__fila:hover .proy-tarjetas__nombre { color: var(--acento); }
+.proy-tarjetas__chevron { display: grid; place-items: center; color: var(--texto-3); }
+
+/* ventana del detalle de una tarjeta */
+.tarjeta-detalle__resumen { font-size: var(--txt-sm); color: var(--texto-2); margin-bottom: var(--esp-2); }
+.tarjeta-detalle__resumen strong { color: var(--texto); font-weight: 600; }
+.tarjeta-detalle__subtitulo {
+  font-size: var(--txt-sm);
+  font-weight: 600;
+  margin: var(--esp-5) 0 var(--esp-1);
+}
 .proy-tarjetas__color {
   width: 10px;
   height: 10px;
@@ -972,6 +1003,59 @@
 }
 
 .proy-mes + .proy-mes { border-top: 1px solid var(--borde); }
+
+/* "Lo que te queda cada mes." debajo del título de la sección */
+.proy-subtitulo {
+  font-size: var(--txt-sm);
+  color: var(--texto-2);
+  margin: calc(var(--esp-2) * -1) 0 var(--esp-3);
+}
+
+/* Interruptor "Sumar el día a día estimado" (un checkbox con forma de
+   interruptor: la pista y la bolita las dibuja el CSS) */
+.interruptor {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-3);
+  margin-bottom: var(--esp-3);
+  cursor: pointer;
+}
+.interruptor__input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.interruptor__pista {
+  position: relative;
+  flex-shrink: 0;
+  width: 38px;
+  height: 22px;
+  margin-top: 1px;
+  border-radius: var(--radio-full);
+  background: var(--superficie-2);
+  border: 1px solid var(--borde);
+  transition: background-color var(--dur-2) var(--ease);
+}
+.interruptor__pista::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--texto-3);
+  transition: transform var(--dur-2) var(--ease), background-color var(--dur-2) var(--ease);
+}
+.interruptor__input:checked + .interruptor__pista { background: var(--acento); border-color: var(--acento); }
+.interruptor__input:checked + .interruptor__pista::after { transform: translateX(16px); background: var(--acento-tinta); }
+.interruptor__input:focus-visible + .interruptor__pista { box-shadow: var(--anillo); }
+.interruptor__texto { display: flex; flex-direction: column; font-size: var(--txt-sm); font-weight: 500; }
+.interruptor__ayuda { font-size: var(--txt-xs); font-weight: 400; color: var(--texto-3); }
+
+/* la cifra de cada mes: lo que te queda (verde) o te falta (rojo) */
+.proy-mes__cifra--positiva { color: var(--positivo); }
+.proy-mes__cifra--negativa { color: var(--negativo); }
+
+/* al abrir un mes: "Pagás $ X." arriba del desglose */
+.proy-mes__resumen { font-size: var(--txt-sm); color: var(--texto-2); margin-bottom: var(--esp-2); }
+.proy-mes__resumen .monto { color: var(--texto); font-weight: 600; }
 
 /* el renglón clickeable (todo el bloque del mes):
  *   fila 1:  mes ............ total  (flecha)
@@ -1026,10 +1110,6 @@
   color: var(--texto-2);
 }
 
-/* el neto del mes, siempre con signo: "+ $ 224.600" / "− $ 35.500" */
-.proy-mes__neto { font-weight: 600; flex-shrink: 0; }
-.proy-mes__neto--positivo { color: var(--positivo); }
-.proy-mes__neto--negativo { color: var(--negativo); }
 
 /* mini barra: el total de este mes comparado con el mes más caro de la
    lista (--pct lo calcula el JS: total / máximo × 100) */
@@ -1062,12 +1142,6 @@
   white-space: nowrap;
 }
 
-/* fila 3: dólares del mes — apoyo, chico y gris */
-.proy-mes__apunte {
-  grid-column: 1 / -1;
-  font-size: var(--txt-xs);
-  color: var(--texto-3);
-}
 
 /* lo que se despliega (sin animación a propósito: aparición instantánea para
  * que la pantalla no "salte" cada vez que abrís o cerrás un mes) */
@@ -1623,7 +1697,6 @@
 .diario-dia__total,
 .diario-resumen__cifra,
 .historial__total,
-.division__monto,
 .proy-linea__monto,
 .ahora__cifra {
   min-width: 0;
