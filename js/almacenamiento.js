@@ -257,6 +257,14 @@
       categoriaId: typeof g.categoriaId === "string" ? g.categoriaId : null,
     };
 
+    // Se empieza a pagar el mes siguiente a la compra (tarjeta de crédito).
+    // Solo se guarda si es true: los gastos viejos no lo tienen y siguen igual.
+    if (g.pagaMesSiguiente === true) limpio.pagaMesSiguiente = true;
+
+    // Compra de un solo pago que todavía no se pagó. Solo en "unico" y solo
+    // si es true (sin el campo = pagada, así los gastos viejos no cambian).
+    if (tipo === "unico" && g.pendiente === true) limpio.pendiente = true;
+
     if (tipo === "cuotas") {
       var cuotas = parseInt(g.cuotas, 10);
       limpio.cuotas = isFinite(cuotas) && cuotas >= 1 ? cuotas : 1;

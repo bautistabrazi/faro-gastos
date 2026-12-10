@@ -34,6 +34,17 @@ dos maneras:
      Desde la misma ventana se deshace un adelanto.
    - **Cambiar monto** (calendario, solo en fijos): "desde marzo sale $X".
      Los meses anteriores no cambian.
+   - **Marcar como pagado** (tilde, solo en compras de un pago "sin pagar").
+
+   Dos opciones del formulario:
+   - **"¿Ya lo pagaste?"** (solo en "Único"): marcá "Todavía no" para algo que
+     debés, como el arreglo del mecánico. La fila muestra "Sin pagar" y en la
+     Proyección "Este mes" dice cuánto te falta pagar.
+   - **"¿Cuándo lo pagás?"** (en "Más opciones"): "Este mes" o "El mes que
+     viene". Con tarjeta de crédito, lo que comprás hoy llega en el resumen
+     del mes siguiente: cargás la fecha real de compra y elegís "El mes que
+     viene". Al elegir una tarjeta se marca solo, pero lo podés cambiar. Los
+     gastos cargados antes de esta opción no se mueven.
 3. En **Diario** anotás lo del día a día (café, súper, nafta) en dos toques:
    el monto y la categoría (con botones). La descripción es opcional; la
    fecha (hoy) y la moneda están en "Más opciones". Ves el total del mes, lo
@@ -217,7 +228,9 @@ adelantos, los cambios de monto y la cotización, la 4 los gastos diarios). Form
       adelantos: [ { mes, cantidad } ],         // solo "cuotas", opcional
       hasta,                                    // solo tipo "fijo" (opcional, "YYYY-MM")
       cambios: [ { desde, monto } ],            // solo "fijo", opcional
-      medioId, categoriaId                      // opcionales (pueden ser null)
+      medioId, categoriaId,                     // opcionales (pueden ser null)
+      pagaMesSiguiente: true,                   // opcional: se empieza a pagar el mes siguiente
+      pendiente: true                           // opcional, solo "unico": todavía no se pagó
     }
   ],
   ingresos: [
@@ -292,7 +305,7 @@ datos (ver `js/sincronizacion.js`):
    // -> 1000
    ```
 4. **Después de editar un CSS o un JS**, el navegador puede seguir usando la
-   versión vieja de la caché. Subí el número de `?v=20` a `?v=21` (etc.) en
+   versión vieja de la caché. Subí el número de `?v=21` a `?v=22` (etc.) en
    `index.html` y en la lista `PRECARGA` de `sw.js`, y subí también
    `CACHE_VERSION` en `sw.js`. Para probar en tu compu alcanza con `Ctrl + F5`.
 5. Si los datos quedaron raros, **exportá un respaldo primero** y después probá

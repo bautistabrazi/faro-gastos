@@ -14,8 +14,10 @@
  *      cifra grande es lo que TE QUEDA (entra − pagás); si no, lo que pagás.
  *      Debajo, UNA barra apilada con lo "comprometido" (fijos, cuotas y
  *      compras de la pantalla Gastos) y lo del "día a día" (pantalla
- *      Diario), y solo esos dos montos. "Ver detalle" abre las cuentas
- *      completas, los dólares, el mes más pesado y la lista de consumos.
+ *      Diario), y solo esos dos montos. Si hay compras de un pago sin
+ *      pagar, una línea dice cuánto falta pagar. "Ver detalle" abre las
+ *      cuentas completas, lo ya pagado y lo que falta, los dólares, el mes
+ *      más pesado y la lista de consumos.
  *
  *   1b) "Este mes, por tarjeta" -> cuánto se paga con cada tarjeta este
  *      mes (solo si algún consumo del mes tiene tarjeta asignada). Tocando
@@ -416,6 +418,14 @@
         '</div>'
       : '';
 
+    // --- compras de un pago sin pagar: cuánto falta (si hay alguna) ---
+    var unicos = Nucleo.unicosDeMes(estado, fila.mes);
+    var faltaPagar = unicos.pendientes > 0
+      ? '<p class="ahora__pendiente">Te falta pagar <span class="monto">' +
+          F.moneda(aPesos(unicos.pendiente, estado), "ARS") + '</span> en ' + unicos.pendientes +
+          (unicos.pendientes === 1 ? ' compra' : ' compras') + '.</p>'
+      : '';
+
     // --- dólares sin cotización: un solo aviso chico ---
     var avisoUSD = avisoDolaresHTML(estado, bal.USD.gastos + bal.USD.ingresos > 0);
 
@@ -435,6 +445,7 @@
       '<div class="ahora__cifra monto' + claseCifra + '">' + F.monedaHTML(cifra, "ARS") + '</div>' +
       '<p class="ahora__bajada">' + bajada + '</p>' +
       barra +
+      faltaPagar +
       avisoUSD +
       toggle +
       detalle +
@@ -482,6 +493,17 @@
     cuentas += n.hayIngresos
       ? renglon(n.neto < 0 ? 'Te faltan' : 'Te quedan', F.moneda(Math.abs(n.neto), "ARS"), '', 'ahora__renglon--total')
       : renglon('Total', F.moneda(n.gastos, "ARS"), '', 'ahora__renglon--total');
+
+    // Compras de un pago: ya pagadas y sin pagar (solo si hay sin pagar;
+    // si están todas pagadas, no hace falta separar nada).
+    var unicos = Nucleo.unicosDeMes(estado, fila.mes);
+    if (unicos.pendientes > 0) {
+      cuentas += '<div class="ahora__subcuentas">' +
+        renglon('Compras de un pago ya pagadas', F.moneda(aPesos(unicos.pagado, estado), "ARS")) +
+        renglon('Sin pagar', F.moneda(aPesos(unicos.pendiente, estado), "ARS"),
+          unicos.pendientes + (unicos.pendientes === 1 ? ' compra' : ' compras'), 'ahora__renglon--pendiente') +
+      '</div>';
+    }
 
     // Dólares: solo si hubo movimiento en USD este mes y hay cotización
     // (sin cotización ya lo dice el aviso de la tarjeta).
@@ -695,6 +717,9 @@
     if (d.gasto.tipo === "cuotas") {
       tagHTML = '<span class="proy-linea__cuota' + (esUltimo ? ' proy-linea__cuota--fin' : '') + '">' +
         F.escapar(textoCuota(d.cuota)) + (esUltimo ? ' · última' : '') + '</span>';
+    } else if (d.gasto.tipo === "unico" && d.gasto.pendiente) {
+      // compra de un pago que todavía no se pagó
+      tagHTML = '<span class="proy-linea__cuota proy-linea__cuota--fin">sin pagar</span>';
     } else if (d.gasto.tipo === "fijo") {
       tagHTML = '<span class="proy-linea__fijo' + (esUltimo ? ' proy-linea__fijo--fin' : '') + '">' +
         (esUltimo ? "fijo · último" : "fijo") + '</span>';

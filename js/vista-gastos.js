@@ -43,6 +43,7 @@
   var registroExpandido = false; // ¿se están mostrando TODOS los gastos, o solo los últimos 3?
   var recienAgregadoId = null; // id del gasto recién agregado (para el "destello" de su fila)
   var duplicandoId = null;     // id del gasto que se está copiando al formulario, o null
+  var cuandoTocado = false;    // ¿la persona eligió a mano "¿Cuándo lo pagás?"? (ver alCambiarMedio)
 
   var TOPE_REGISTRO = 3;       // cuántos gastos se ven antes de "Ver todos"
 
@@ -147,8 +148,17 @@
         '</div>' +
       '</div>' +
 
-      // --- campo extra según el tipo (cuotas / hasta) ---
+      // --- campo extra según el tipo (pagado / cuotas / hasta) ---
       '<div class="alta__extra" id="gasto-extra" hidden>' +
+        // Solo en "Único": ¿ya se pagó? (ej.: el mecánico que todavía debés).
+        // Lo "sin pagar" se separa en la Proyección (Este mes → Ver detalle).
+        '<div class="campo" id="campo-pagado" hidden>' +
+          '<span class="campo__etiqueta" id="gasto-pagado-etiqueta">¿Ya lo pagaste?</span>' +
+          '<div class="segmentado segmentado--ancho" id="gasto-pagado" role="group" aria-labelledby="gasto-pagado-etiqueta">' +
+            '<button type="button" class="segmentado__opcion segmentado__opcion--activo" data-pagado="si">Sí, ya lo pagué</button>' +
+            '<button type="button" class="segmentado__opcion" data-pagado="no">Todavía no</button>' +
+          '</div>' +
+        '</div>' +
         '<div class="campo" id="campo-cuotas" hidden>' +
           '<label class="campo__etiqueta" for="gasto-cuotas">Cantidad de cuotas</label>' +
           '<input type="number" id="gasto-cuotas" min="1" max="120" step="1" value="12" />' +
@@ -193,6 +203,17 @@
         '<div class="campo">' +
           '<label class="campo__etiqueta" for="gasto-medio">Tarjeta / medio</label>' +
           '<select id="gasto-medio">' + opcionesMedio + '</select>' +
+        '</div>' +
+        // ¿En qué mes se empieza a pagar? Con tarjeta de crédito, lo que
+        // comprás hoy llega en el resumen del mes que viene. Se marca solo
+        // según la tarjeta (ver alCambiarMedio), pero se puede cambiar.
+        '<div class="campo">' +
+          '<span class="campo__etiqueta" id="gasto-cuando-etiqueta">¿Cuándo lo pagás?</span>' +
+          '<div class="segmentado segmentado--ancho" id="gasto-cuando" role="group" aria-labelledby="gasto-cuando-etiqueta">' +
+            '<button type="button" class="segmentado__opcion segmentado__opcion--activo" data-cuando="este">Este mes</button>' +
+            '<button type="button" class="segmentado__opcion" data-cuando="siguiente">El mes que viene</button>' +
+          '</div>' +
+          '<span class="campo__ayuda" id="gasto-cuando-ayuda">Con tarjeta de crédito, lo que comprás hoy suele llegar en el resumen del mes que viene.</span>' +
         '</div>' +
         '<div class="campo">' +
           '<label class="campo__etiqueta" for="gasto-categoria">Categoría</label>' +
@@ -267,6 +288,10 @@
     var chipMoneda = g.moneda === "USD"
       ? ' <span class="gasto-item__moneda">USD</span>'
       : "";
+    // Chip ámbar para las compras de un pago que todavía no se pagaron.
+    var chipPendiente = g.pendiente
+      ? ' <span class="gasto-item__pendiente">Sin pagar</span>'
+      : "";
 
     var editando = g.id === editandoId;
     var nuevo = g.id === recienAgregadoId;
@@ -291,13 +316,14 @@
       'data-buscar="' + F.escapar(buscable) + '">' +
       avatar +
       '<div class="gasto-item__cuerpo">' +
-        '<div class="gasto-item__descripcion">' + F.escapar(g.descripcion) + chipMoneda + '</div>' +
+        '<div class="gasto-item__descripcion">' + F.escapar(g.descripcion) + chipMoneda + chipPendiente + '</div>' +
         '<div class="gasto-item__meta">' + meta + '</div>' +
       '</div>' +
       // En los fijos se muestra el monto de HOY (puede haber cambiado).
       '<div class="gasto-item__monto monto">' + F.moneda(Nucleo.montoVigente(g, Nucleo.mesActual()), g.moneda) + '</div>' +
       // botones solo-ícono: el aria-label dice qué hacen y sobre qué gasto
       '<div class="gasto-item__acciones">' +
+        botonPagado(g) +
         botonAdelantar(g) +
         botonCambioMonto(g) +
         '<button class="boton-icono" data-accion="duplicar" type="button" ' +
@@ -316,6 +342,19 @@
    * los que les quedan cuotas o que tienen adelantos (para poder
    * deshacerlos). Para el resto devuelve "".
    * ---------------------------------------------------------------- */
+  /* ------------------------------------------------------------------
+   * botonPagado(g)
+   * El botón "Marcar como pagado" (un tilde) de una fila. Solo aparece en
+   * las compras de un pago marcadas como "Todavía no" (pendiente); para
+   * el resto devuelve "".
+   * ---------------------------------------------------------------- */
+  function botonPagado(g) {
+    if (!g.pendiente) return "";
+    return '<button class="boton-icono boton-icono--ok" data-accion="pagado" type="button" ' +
+      'aria-label="Marcar ' + F.escapar(g.descripcion) + ' como pagado" title="Marcar como pagado">' +
+      I.svg("tilde", 18) + '</button>';
+  }
+
   function botonAdelantar(g) {
     if (g.tipo !== "cuotas") return "";
     var p = Nucleo.progresoCuotas(g);
@@ -354,6 +393,26 @@
       marcarActivo(grupoTipo, op);
       actualizarSegunTipo(contenedor);
     });
+
+    // --- segmentado "¿Ya lo pagaste?" (solo en Único) ---
+    var grupoPagado = contenedor.querySelector("#gasto-pagado");
+    grupoPagado.addEventListener("click", function (e) {
+      var op = e.target.closest("[data-pagado]");
+      if (op) marcarActivo(grupoPagado, op);
+    });
+
+    // --- segmentado "¿Cuándo lo pagás?" ---
+    var grupoCuando = contenedor.querySelector("#gasto-cuando");
+    grupoCuando.addEventListener("click", function (e) {
+      var op = e.target.closest("[data-cuando]");
+      if (!op) return;
+      cuandoTocado = true; // desde ahora, cambiar la tarjeta ya no lo pisa
+      marcarActivo(grupoCuando, op);
+    });
+    contenedor.querySelector("#gasto-medio").addEventListener("change", function () {
+      alCambiarMedio(contenedor);
+    });
+    cuandoTocado = false; // formulario recién dibujado: todavía nadie lo tocó
 
     // --- segmentado "Moneda" ---
     var grupoMoneda = contenedor.querySelector("#gasto-moneda");
@@ -404,7 +463,8 @@
 
     campoCuotas.hidden = tipoActual !== "cuotas";
     campoHasta.hidden = tipoActual !== "fijo";
-    extra.hidden = tipoActual === "unico";
+    contenedor.querySelector("#campo-pagado").hidden = tipoActual !== "unico";
+    extra.hidden = false; // siempre hay un campo extra: pagado, cuotas o hasta
 
     if (tipoActual === "cuotas") etiquetaMonto.textContent = "Valor de la cuota";
     else if (tipoActual === "fijo") etiquetaMonto.textContent = "Monto por mes";
@@ -486,6 +546,9 @@
       medioId: contenedor.querySelector("#gasto-medio").value || null,
       categoriaId: contenedor.querySelector("#gasto-categoria").value || null,
     };
+    // Las dos marcas opcionales: solo se guardan si son true.
+    if (pagaMesSiguienteElegido(contenedor)) gasto.pagaMesSiguiente = true;
+    if (tipoActual === "unico" && pendienteElegido(contenedor)) gasto.pendiente = true;
 
     if (tipoActual === "cuotas") {
       var c = parseInt(contenedor.querySelector("#gasto-cuotas").value, 10);
@@ -502,6 +565,9 @@
         if (isFinite(pagadas) && pagadas > 0) {
           pagadas = Math.min(pagadas, gasto.cuotas - 1); // nunca "pagadas" >= total
           var iInicio = Nucleo.indiceMes(Nucleo.mesActual()) - pagadas;
+          // Si se paga el mes siguiente a la compra, la compra fue un mes
+          // antes del primer pago.
+          if (gasto.pagaMesSiguiente) iInicio--;
           gasto.fecha = Nucleo.mesDesdeIndice(iInicio) + "-01";
         }
       }
@@ -583,6 +649,17 @@
         // llevamos el formulario a la vista
         var form = contenedor.querySelector("#form-gasto");
         if (form) form.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+
+      if (accion === "pagado") {
+        // Compra sin pagar -> pagada (se saca la marca).
+        var pagado = Nucleo.buscarPorId(window.Gastos.App.estado.gastos, id);
+        if (pagado) {
+          delete pagado.pendiente;
+          window.Gastos.App.aviso("Marcado como pagado", "ok");
+          window.Gastos.App.guardar();
+        }
+        return;
       }
 
       if (accion === "borrar") {
@@ -712,6 +789,12 @@
     if (g.medioId) contenedor.querySelector("#gasto-medio").value = g.medioId;
     if (g.categoriaId) contenedor.querySelector("#gasto-categoria").value = g.categoriaId;
 
+    // las marcas: se respeta lo guardado (los gastos viejos no las tienen:
+    // "Este mes" y "Sí, ya lo pagué"), y cambiar la tarjeta ya no las pisa
+    marcarCuando(contenedor, !!g.pagaMesSiguiente);
+    marcarPagado(contenedor, !!g.pendiente);
+    cuandoTocado = true;
+
     // progreso de las cuotas (solo si es un gasto en cuotas)
     var progreso = contenedor.querySelector("#gasto-progreso");
     var p = Nucleo.progresoCuotas(g);
@@ -754,6 +837,11 @@
     if (g.medioId) contenedor.querySelector("#gasto-medio").value = g.medioId;
     if (g.categoriaId) contenedor.querySelector("#gasto-categoria").value = g.categoriaId;
 
+    // "¿Cuándo lo pagás?" se copia; "¿Ya lo pagaste?" arranca en "Sí"
+    // (es una compra nueva).
+    marcarCuando(contenedor, !!g.pagaMesSiguiente);
+    cuandoTocado = true;
+
     aplicarAvanzado(contenedor);
     actualizarSegunTipo(contenedor);
     // El cursor en el monto, que es lo que más se suele cambiar.
@@ -787,6 +875,42 @@
     for (var i = 0; i < todas.length; i++) {
       todas[i].classList.toggle("segmentado__opcion--activo", todas[i] === opcion);
     }
+  }
+
+  /* ------------------------------------------------------------------
+   * alCambiarMedio(contenedor)
+   * Al elegir una tarjeta, marca "El mes que viene" en "¿Cuándo lo
+   * pagás?" (y al sacarla, "Este mes"). Solo mientras la persona no lo
+   * haya elegido a mano: si lo tocó, se respeta su elección.
+   * ---------------------------------------------------------------- */
+  function alCambiarMedio(contenedor) {
+    if (cuandoTocado) return;
+    var conTarjeta = !!contenedor.querySelector("#gasto-medio").value;
+    marcarCuando(contenedor, conTarjeta);
+  }
+
+  // Marca "El mes que viene" (siguiente = true) o "Este mes" (false).
+  function marcarCuando(contenedor, siguiente) {
+    var grupo = contenedor.querySelector("#gasto-cuando");
+    marcarActivo(grupo, grupo.querySelector('[data-cuando="' + (siguiente ? "siguiente" : "este") + '"]'));
+  }
+
+  // ¿Está marcado "El mes que viene"?
+  function pagaMesSiguienteElegido(contenedor) {
+    var activo = contenedor.querySelector("#gasto-cuando .segmentado__opcion--activo");
+    return !!activo && activo.getAttribute("data-cuando") === "siguiente";
+  }
+
+  // Marca "Sí, ya lo pagué" (pendiente = false) o "Todavía no" (true).
+  function marcarPagado(contenedor, pendiente) {
+    var grupo = contenedor.querySelector("#gasto-pagado");
+    marcarActivo(grupo, grupo.querySelector('[data-pagado="' + (pendiente ? "no" : "si") + '"]'));
+  }
+
+  // ¿Está marcado "Todavía no" (sin pagar)?
+  function pendienteElegido(contenedor) {
+    var activo = contenedor.querySelector("#gasto-pagado .segmentado__opcion--activo");
+    return !!activo && activo.getAttribute("data-pagado") === "no";
   }
 
   // La moneda marcada en el formulario: "USD" o "ARS".

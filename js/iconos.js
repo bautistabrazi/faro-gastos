@@ -46,6 +46,8 @@
     // taza: pantalla Diario (gastos del día a día)
     taza: '<path d="M10 2v2"/><path d="M14 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/><path d="M6 2v2"/>',
     // dos hojas superpuestas: duplicar
+    // tilde: marcar una compra como pagada
+    tilde: '<path d="M20 6 9 17l-5-5"/>',
     copiar: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
     // adelantar: dos flechas hacia adelante (adelantar cuotas)
     adelantar: '<path d="m13 19 9-7-9-7z"/><path d="m2 19 9-7-9-7z"/>',
