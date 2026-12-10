@@ -24,7 +24,7 @@
        al abrir la app. Está en un archivo aparte (no inline) para poder tener
        un Content-Security-Policy estricto sin 'unsafe-inline' en script-src
        (ver vercel.json). -->
-  <script src="js/tema-inicial.js?v=19"></script>
+  <script src="js/tema-inicial.js?v=20"></script>
 
   <!-- Tipografía (Google Fonts): solo Inter, para títulos, texto y montos
        (los montos usan cifras tabulares, ver .monto en base.css). Si no hay
@@ -34,11 +34,11 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
   <!-- Estilos propios. ORDEN IMPORTA: base -> componentes -> layout.
-       El "?v=19" es un truco para forzar al navegador a recargar el CSS/JS
+       El "?v=20" es un truco para forzar al navegador a recargar el CSS/JS
        cuando lo editamos (subir el número). -->
-  <link rel="stylesheet" href="css/base.css?v=19" />
-  <link rel="stylesheet" href="css/componentes.css?v=19" />
-  <link rel="stylesheet" href="css/layout.css?v=19" />
+  <link rel="stylesheet" href="css/base.css?v=20" />
+  <link rel="stylesheet" href="css/componentes.css?v=20" />
+  <link rel="stylesheet" href="css/layout.css?v=20" />
 </head>
 
 <body>
@@ -136,29 +136,29 @@
          app                                 -> une todo y arranca
          registro-sw                         -> instala el Service Worker (PWA/offline)
   -->
-  <script src="js/config.js?v=19"></script>
+  <script src="js/config.js?v=20"></script>
   <!-- Cliente de Supabase (expone window.supabase.createClient). Alojado en
        el propio proyecto (ver js/vendor/supabase.js) en vez de por CDN: nos
        pasó que cargarlo desde jsdelivr fallaba de forma intermitente, y es
        una pieza crítica (sin esto no hay login ni sincronización). Si por lo
        que sea no llegara a cargar, la app igual funciona en modo local. -->
-  <script src="js/vendor/supabase.js?v=19"></script>
+  <script src="js/vendor/supabase.js?v=20"></script>
 
-  <script src="js/formato.js?v=19"></script>
-  <script src="js/nucleo.js?v=19"></script>
-  <script src="js/almacenamiento.js?v=19"></script>
-  <script src="js/fusion.js?v=19"></script>
-  <script src="js/iconos.js?v=19"></script>
-  <script src="js/tema.js?v=19"></script>
-  <script src="js/nube.js?v=19"></script>
-  <script src="js/sincronizacion.js?v=19"></script>
-  <script src="js/dialogos.js?v=19"></script>
-  <script src="js/vista-gastos.js?v=19"></script>
-  <script src="js/vista-diario.js?v=19"></script>
-  <script src="js/vista-ingresos.js?v=19"></script>
-  <script src="js/vista-proyeccion.js?v=19"></script>
-  <script src="js/vista-ajustes.js?v=19"></script>
-  <script src="js/app.js?v=19"></script>
-  <script src="js/registro-sw.js?v=19"></script>
+  <script src="js/formato.js?v=20"></script>
+  <script src="js/nucleo.js?v=20"></script>
+  <script src="js/almacenamiento.js?v=20"></script>
+  <script src="js/fusion.js?v=20"></script>
+  <script src="js/iconos.js?v=20"></script>
+  <script src="js/tema.js?v=20"></script>
+  <script src="js/nube.js?v=20"></script>
+  <script src="js/sincronizacion.js?v=20"></script>
+  <script src="js/dialogos.js?v=20"></script>
+  <script src="js/vista-gastos.js?v=20"></script>
+  <script src="js/vista-diario.js?v=20"></script>
+  <script src="js/vista-ingresos.js?v=20"></script>
+  <script src="js/vista-proyeccion.js?v=20"></script>
+  <script src="js/vista-ajustes.js?v=20"></script>
+  <script src="js/app.js?v=20"></script>
+  <script src="js/registro-sw.js?v=20"></script>
 </body>
 </html>

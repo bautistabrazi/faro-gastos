@@ -42,33 +42,31 @@ dos maneras:
    ni tarjeta: se cuentan en el mes de su fecha.
 4. En **Ingresos** cargás el sueldo y cualquier otra entrada de plata. Los
    ingresos fijos también tienen **Cambiar monto** (para un aumento).
-5. En **Proyección** mirás lo que viene mes a mes:
-   - La tarjeta "Este mes" muestra **ingresos − gastos = te queda**. Debajo,
-     la **división del mes**: cuánto es **Comprometido** (fijos, cuotas y
-     compras de la pantalla Gastos) y cuánto **Día a día** (pantalla
-     Diario), con montos, porcentajes y una barra. Los meses futuros
-     muestran solo lo real: los gastos diarios no se estiman. Cada
-     renglón de "Lo que viene" también muestra su propio "te queda"/"te
-     falta" (si hay ingresos cargados) para ese mes puntual.
+5. En **Proyección** mirás lo que viene mes a mes. La idea es ver pocos
+   números y abrir el resto con un toque:
+   - **"Este mes"**: la cifra grande es lo que **te queda** (ingresos − gastos);
+     sin ingresos, lo que pagás. Debajo, una sola barra con lo
+     **Comprometido** (fijos, cuotas y compras de la pantalla Gastos) y lo del
+     **Día a día** (pantalla Diario), y esos dos montos. **"Ver detalle"** abre
+     las cuentas completas con porcentajes, los dólares, cuántos consumos hay,
+     el mes más pesado que viene y la lista de consumos.
+   - **Dólares, una sola regla**: si cargaste la cotización en Ajustes, todas
+     las cifras están en pesos con los dólares sumados. Si no, las cifras son
+     solo en pesos y un aviso chico te dice que hay dólares aparte.
    - **"Este mes, por tarjeta"**: cuánto pagás con cada tarjeta este mes (solo
-     si algún consumo del mes tiene tarjeta). El desglose de cada mes también
-     arranca con el subtotal por tarjeta.
-   - Abajo, **"Cuotas pendientes"**: el total que te falta pagar sumando todas
-     las cuotas (los gastos fijos no cuentan como deuda: se pueden cancelar).
-   - La lista "Lo que viene" tiene un filtro de horizonte (**6 meses / 1 año /
-     2 años / Todo**) para no scrollear de más. La deuda de arriba siempre
-     cuenta todos los meses, esté filtrada la lista o no.
-   - La tarjeta avisa cuál es el mes más pesado que viene; si hay varios meses
-     empatados los lista ("septiembre y octubre").
-   - Tocás un mes para ver el desglose; la **cuota** de cada consumo se muestra
-     como un recuadro resaltado ("cuota 3/12"). Si tiene muchos consumos se abre
-     una ventana con la lista completa. Al final del desglose, una línea
-     "Día a día · N gastos" junta los diarios del mes (tocarla lleva a Diario).
-   - Como los meses futuros no incluyen el día a día, arriba de "Lo que viene"
-     aparece tu **promedio del día a día** (últimos meses completos) y, si
-     tenés ingresos, cada mes muestra cuánto te quedaría restándolo ("≈ te
-     quedarían $X con el día a día"). Es solo una referencia: no se mezcla
-     con lo real.
+     si algún consumo del mes tiene tarjeta). **Tocá una tarjeta** para ver sus
+     consumos del mes y lo que viene con ella en los próximos 3 meses.
+   - **"Cuotas pendientes"**: el total que te falta pagar sumando todas las
+     cuotas (los gastos fijos no cuentan como deuda: se pueden cancelar).
+   - **"Lo que viene"**: un número por mes, lo que te queda (con ingresos) o lo
+     que pagás (sin ingresos). Tiene un filtro de horizonte (**6 meses / 1 año
+     / 2 años / Todo**). Tocás un mes para ver cuánto pagás y el desglose; la
+     **cuota** de cada consumo se ve como un recuadro ("cuota 3/12"). Al final
+     del desglose, "Día a día · N gastos" lleva a la pantalla Diario.
+   - Los meses futuros solo tienen lo real (no el día a día). El interruptor
+     **"Sumar el día a día estimado"** le suma a cada mes tu promedio de los
+     últimos meses completos, para ver una cifra más realista. La elección se
+     recuerda en ese navegador.
    - Al final, **"Meses anteriores"**: los últimos 6 meses ya pasados con lo
      que pagaste en cada uno, dividido en comprometido y día a día.
 6. En **Ajustes** administrás tarjetas y categorías, cargás (si querés) la
@@ -294,7 +292,7 @@ datos (ver `js/sincronizacion.js`):
    // -> 1000
    ```
 4. **Después de editar un CSS o un JS**, el navegador puede seguir usando la
-   versión vieja de la caché. Subí el número de `?v=19` a `?v=20` (etc.) en
+   versión vieja de la caché. Subí el número de `?v=20` a `?v=21` (etc.) en
    `index.html` y en la lista `PRECARGA` de `sw.js`, y subí también
    `CACHE_VERSION` en `sw.js`. Para probar en tu compu alcanza con `Ctrl + F5`.
 5. Si los datos quedaron raros, **exportá un respaldo primero** y después probá
