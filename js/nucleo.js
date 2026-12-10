@@ -28,8 +28,14 @@
  *     cambios:     [ { desde: "2027-03", monto: 52000 } ],
  *                                     // solo tipo "fijo", opcional (ver abajo)
  *     medioId:     "m_visa" | null,  // tarjeta / medio de pago (opcional)
- *     categoriaId: "c_calzado" | null
+ *     categoriaId: "c_calzado" | null,
+ *     pagaMesSiguiente: true,         // opcional: se empieza a pagar el mes
+ *                                     // siguiente a la compra (tarjeta)
+ *     pendiente:   true               // opcional, solo "unico": todavía no se pagó
  *   }
+ *
+ * "El mes de `fecha`" abajo quiere decir el MES DE INICIO (ver mesDeInicio): el
+ * de la fecha de compra, o el siguiente si el gasto tiene pagaMesSiguiente.
  *
  * Qué significa "monto" según el tipo:
  *   - "unico":  se paga una sola vez, ese monto, en el mes de `fecha`.
@@ -104,6 +110,20 @@
     return d.getFullYear() + "-" + (m < 10 ? "0" + m : String(m));
   }
 
+  /**
+   * mesDeInicio(gasto)
+   * El mes ("YYYY-MM") en que se EMPIEZA a pagar un gasto. Normalmente es el
+   * mes de la fecha de compra; si el gasto tiene `pagaMesSiguiente: true`
+   * (por ejemplo, una compra con tarjeta de crédito que llega en el resumen
+   * del mes que viene), es el mes siguiente. Todo lo que calcula en qué mes
+   * cae una cuota o un fijo arranca desde acá.
+   * Sirve también para ingresos y diarios (que nunca tienen esa marca).
+   */
+  function mesDeInicio(gasto) {
+    var mes = mesDe(gasto.fecha);
+    return gasto.pagaMesSiguiente ? mesDesdeIndice(indiceMes(mes) + 1) : mes;
+  }
+
   /* ==========================================================================
    * 2. IMPACTO DE UN GASTO EN UN MES
    * ========================================================================*/
@@ -117,7 +137,7 @@
     if (!gasto) return 0;
 
     var iMes = indiceMes(mes);
-    var iInicio = indiceMes(mesDe(gasto.fecha));
+    var iInicio = indiceMes(mesDeInicio(gasto)); // el mes en que se empieza a pagar
     if (isNaN(iMes) || isNaN(iInicio)) return 0;
 
     // Antes de la compra nunca hay impacto.
@@ -163,7 +183,7 @@
   function etiquetaCuota(gasto, mes) {
     if (!gasto || gasto.tipo !== "cuotas") return "";
     var iMes = indiceMes(mes);
-    var iInicio = indiceMes(mesDe(gasto.fecha));
+    var iInicio = indiceMes(mesDeInicio(gasto)); // el mes en que se empieza a pagar
     if (isNaN(iMes) || isNaN(iInicio)) return "";
     var numeroCuota = iMes - iInicio + 1;
     var total = parseInt(gasto.cuotas, 10) || 1;
@@ -232,7 +252,7 @@
     monto = Number(monto);
     if (!item || item.tipo !== "fijo" || !isFinite(monto) || monto <= 0) return null;
     // Tiene que ser después del primer mes (para cambiar el primero, se edita).
-    if (!(indiceMes(desde) > indiceMes(mesDe(item.fecha)))) return null;
+    if (!(indiceMes(desde) > indiceMes(mesDeInicio(item)))) return null;
 
     var copia = JSON.parse(JSON.stringify(item));
     // Sacamos un cambio anterior del mismo mes (si había) y agregamos el nuevo.
@@ -287,7 +307,7 @@
    * de fin devuelve null (son indefinidos).
    */
   function ultimoMesDe(gasto) {
-    var iInicio = indiceMes(mesDe(gasto.fecha));
+    var iInicio = indiceMes(mesDeInicio(gasto)); // el mes en que se empieza a pagar
     if (isNaN(iInicio)) return null;
 
     if (gasto.tipo === "unico") return mesDesdeIndice(iInicio);
@@ -357,6 +377,29 @@
       total[detalle[i].moneda] += detalle[i].monto;
     }
     return total;
+  }
+
+  /**
+   * unicosDeMes(estado, mes)
+   * Las compras de UN solo pago (tipo "unico") que se pagan ese mes,
+   * separadas en ya pagadas y sin pagar (las que tienen `pendiente: true`,
+   * como el arreglo del mecánico que todavía debés). Las cuotas y los
+   * fijos no entran: no tienen esa marca.
+   * Devuelve { pagado: { ARS, USD }, pendiente: { ARS, USD }, pendientes }
+   * (pendientes = cuántas compras sin pagar hay).
+   */
+  function unicosDeMes(estado, mes) {
+    var salida = { pagado: { ARS: 0, USD: 0 }, pendiente: { ARS: 0, USD: 0 }, pendientes: 0 };
+    detalleDeMes(estado, mes).forEach(function (d) {
+      if (d.gasto.tipo !== "unico") return;
+      if (d.gasto.pendiente) {
+        salida.pendiente[d.moneda] += d.monto;
+        salida.pendientes++;
+      } else {
+        salida.pagado[d.moneda] += d.monto;
+      }
+    });
+    return salida;
   }
 
   /**
@@ -571,7 +614,7 @@
     if (!gasto || gasto.tipo !== "cuotas") return null;
 
     var iRef = indiceMes(mesRef || mesActual());
-    var iInicio = indiceMes(mesDe(gasto.fecha));
+    var iInicio = indiceMes(mesDeInicio(gasto)); // el mes en que se empieza a pagar
     var total = parseInt(gasto.cuotas, 10) || 1;
     var monto = Number(gasto.monto) || 0;
     var regulares = cuotasRegulares(gasto);
@@ -745,7 +788,7 @@
     var primero = Infinity;
     var todos = ((estado && estado.gastos) || []).concat((estado && estado.diarios) || []);
     for (var i = 0; i < todos.length; i++) {
-      var iMes = indiceMes(mesDe(todos[i].fecha));
+      var iMes = indiceMes(mesDeInicio(todos[i]));
       if (!isNaN(iMes) && iMes < primero) primero = iMes;
     }
 
@@ -787,8 +830,10 @@
    */
   function resumenDeGasto(gasto) {
     var F = window.Gastos.Formato;
+    // Si se empieza a pagar el mes siguiente, lo aclaramos al final.
+    var desde = gasto.pagaMesSiguiente ? "  ·  se paga en " + F.mesCorto(mesDeInicio(gasto)) : "";
     if (gasto.tipo === "unico") {
-      return "Pago único";
+      return "Pago único" + (gasto.pendiente ? "  ·  sin pagar" : "") + desde;
     }
     if (gasto.tipo === "cuotas") {
       var total = (Number(gasto.monto) || 0) * (parseInt(gasto.cuotas, 10) || 1);
@@ -797,12 +842,12 @@
       // Si se adelantaron cuotas, lo agregamos ("· 3 adelantadas").
       var adelantadas = totalAdelantadas(gasto);
       if (adelantadas > 0) texto += "  ·  " + adelantadas + (adelantadas === 1 ? " adelantada" : " adelantadas");
-      return texto;
+      return texto + desde;
     }
     if (gasto.tipo === "fijo") {
       return (gasto.hasta
         ? "Fijo hasta " + F.mesCorto(gasto.hasta)
-        : "Fijo mensual") + textoProximoCambio(gasto);
+        : "Fijo mensual") + textoProximoCambio(gasto) + desde;
     }
     return "";
   }
@@ -941,6 +986,8 @@
     totalesDiariosDeMes: totalesDiariosDeMes,
     divisionDeMes: divisionDeMes,
     historial: historial,
+    mesDeInicio: mesDeInicio,
+    unicosDeMes: unicosDeMes,
     primerMesDiario: primerMesDiario,
     promedioDiarioMensual: promedioDiarioMensual,
     pesosParaComparar: pesosParaComparar,

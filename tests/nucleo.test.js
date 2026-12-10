@@ -367,3 +367,37 @@ test("pesosParaComparar suma los dólares solo si hay cotización", function () 
   assert.equal(N.pesosParaComparar({ ARS: 100, USD: 2 }, estado({})), 100);
   assert.equal(N.pesosParaComparar({ ARS: 100, USD: 2 }, estado({ cotizacion: { valor: 1000, fecha: "2026-12-01" } })), 2100);
 });
+
+/* ============ Pago desde el mes siguiente y compras sin pagar ============ */
+
+test("pagaMesSiguiente corre el inicio de las cuotas un mes", function () {
+  var g = gasto({ tipo: "cuotas", cuotas: 3, monto: 100, fecha: "2026-12-09", pagaMesSiguiente: true });
+  assert.equal(N.mesDeInicio(g), "2027-01");
+  assert.equal(N.impactoEnMes(g, "2026-12"), 0);
+  assert.equal(N.impactoEnMes(g, "2027-01"), 100);
+  assert.equal(N.ultimoMesDe(g), "2027-03");
+  assert.equal(N.etiquetaCuota(g, "2027-01"), "1/3");
+  // Sin la marca, sigue como siempre (los gastos viejos no cambian).
+  assert.equal(N.mesDeInicio(gasto({ fecha: "2026-12-09" })), "2026-12");
+});
+
+test("unicosDeMes separa las compras pagadas de las sin pagar", function () {
+  var e = estado({ gastos: [
+    gasto({ id: "a", monto: 500, fecha: "2026-05-02" }),
+    gasto({ id: "b", monto: 80000, fecha: "2026-05-10", pendiente: true }),
+    gasto({ id: "c", tipo: "fijo", monto: 1000, fecha: "2026-01-01", hasta: null }),
+  ] });
+  var u = N.unicosDeMes(e, "2026-05");
+  assert.deepEqual(u, { pagado: { ARS: 500, USD: 0 }, pendiente: { ARS: 80000, USD: 0 }, pendientes: 1 });
+});
+
+test("normalizar guarda pagaMesSiguiente y pendiente solo cuando corresponde", function () {
+  var A = Gastos.Almacenamiento;
+  var r = A.normalizar({ gastos: [
+    { id: "a", descripcion: "Mecánico", monto: 1, tipo: "unico", fecha: "2026-05-01", pendiente: true, pagaMesSiguiente: true },
+    { id: "b", descripcion: "Cuota", monto: 1, tipo: "cuotas", cuotas: 2, fecha: "2026-05-01", pendiente: true },
+  ] }).gastos;
+  assert.equal(r[0].pendiente, true);
+  assert.equal(r[0].pagaMesSiguiente, true);
+  assert.equal("pendiente" in r[1], false); // solo los de un pago
+});
